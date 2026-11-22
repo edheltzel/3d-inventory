@@ -6,7 +6,7 @@ import {
   parseDiameterMm,
   parseVisionJsonResponse,
   parseWeightGrams,
-} from '../server/vision.js';
+} from '../worker/vision';
 
 describe('vision parsing and normalization', () => {
   it('normalizes material aliases into canonical filament types', () => {
@@ -64,7 +64,7 @@ describe('vision parsing and normalization', () => {
     });
   });
 
-  it('detects provider configuration from server environment only', () => {
+  it('detects provider configuration from Worker env secrets only', () => {
     expect(getVisionConfigStatus({})).toEqual({
       visionConfigured: false,
       visionProvider: 'fallback',

@@ -1,7 +1,3 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import {
   type Filament,
   type FilamentInput,
@@ -15,13 +11,13 @@ import {
   type PrinterInput,
   type PrinterStatus,
   type PrinterWithDetails,
-} from '../shared/types.js';
-import { classifyColorFamily, normalizeHexColor } from '../shared/colors.js';
+} from '../shared/types';
+import { classifyColorFamily, normalizeHexColor } from '../shared/colors';
 import {
   computeMaintenanceUrgency,
   computeNextTaskStateOnComplete,
   todayIsoDate,
-} from './maintenance.js';
+} from './maintenance';
 
 export const DEFAULT_FILAMENT_LOCATION = 'Workshop / Shelf 1 / Bin 1';
 
@@ -82,90 +78,18 @@ interface MaintenanceHistoryRow {
   notes: string;
 }
 
-export class InventoryStore {
-  private readonly db: DatabaseSync;
+interface MountedFilamentRow {
+  id: string;
+  printer_id: string;
+  brand: string;
+  color_name: string;
+  color_hex: string;
+  material: string;
+  remaining_weight_g: number;
+}
 
-  constructor(dbPath: string) {
-    if (dbPath !== ':memory:') {
-      fs.mkdirSync(path.dirname(path.resolve(dbPath)), { recursive: true });
-    }
-    this.db = new DatabaseSync(dbPath);
-    this.db.exec('PRAGMA foreign_keys = ON;');
-    this.db.exec('PRAGMA journal_mode = WAL;');
-    this.initSchema();
-  }
-
-  private initSchema(): void {
-    this.db.exec(`
-      CREATE TABLE IF NOT EXISTS printers (
-        id TEXT PRIMARY KEY,
-        name TEXT NOT NULL,
-        brand TEXT NOT NULL DEFAULT '',
-        model TEXT NOT NULL DEFAULT '',
-        nozzle_size_mm REAL NOT NULL DEFAULT 0.4,
-        status TEXT NOT NULL DEFAULT 'idle',
-        photo_url TEXT,
-        notes TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS filaments (
-        id TEXT PRIMARY KEY,
-        brand TEXT NOT NULL,
-        color_name TEXT NOT NULL,
-        color_hex TEXT NOT NULL,
-        color_family TEXT NOT NULL,
-        material TEXT NOT NULL,
-        diameter_mm REAL NOT NULL DEFAULT 1.75,
-        fresh_weight_g INTEGER NOT NULL DEFAULT 1000,
-        remaining_weight_g INTEGER NOT NULL DEFAULT 1000,
-        quantity INTEGER NOT NULL DEFAULT 1,
-        location TEXT NOT NULL DEFAULT '${DEFAULT_FILAMENT_LOCATION}',
-        printer_id TEXT REFERENCES printers(id) ON DELETE SET NULL,
-        photo_url TEXT,
-        notes TEXT NOT NULL DEFAULT '',
-        source TEXT NOT NULL DEFAULT 'manual',
-        sourced_json TEXT,
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS maintenance_tasks (
-        id TEXT PRIMARY KEY,
-        printer_id TEXT NOT NULL REFERENCES printers(id) ON DELETE CASCADE,
-        title TEXT NOT NULL,
-        category TEXT NOT NULL DEFAULT 'general',
-        interval_days INTEGER,
-        due_date TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'pending',
-        last_completed_at TEXT,
-        notes TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL,
-        updated_at TEXT NOT NULL
-      );
-
-      CREATE TABLE IF NOT EXISTS maintenance_history (
-        id TEXT PRIMARY KEY,
-        task_id TEXT REFERENCES maintenance_tasks(id) ON DELETE SET NULL,
-        printer_id TEXT NOT NULL REFERENCES printers(id) ON DELETE CASCADE,
-        task_title TEXT NOT NULL,
-        completed_at TEXT NOT NULL,
-        notes TEXT NOT NULL DEFAULT ''
-      );
-
-      CREATE INDEX IF NOT EXISTS idx_filaments_material ON filaments(material);
-      CREATE INDEX IF NOT EXISTS idx_filaments_brand ON filaments(brand);
-      CREATE INDEX IF NOT EXISTS idx_filaments_color_family ON filaments(color_family);
-      CREATE INDEX IF NOT EXISTS idx_filaments_printer ON filaments(printer_id);
-      CREATE INDEX IF NOT EXISTS idx_maintenance_printer ON maintenance_tasks(printer_id);
-      CREATE INDEX IF NOT EXISTS idx_maintenance_history_printer ON maintenance_history(printer_id);
-    `);
-  }
-
-  close(): void {
-    this.db.close();
-  }
+export class D1InventoryStore {
+  constructor(private readonly db: D1Database) {}
 
   private mapFilamentRow(row: FilamentRow): Filament {
     let sourced: FilamentSourcedData | null = null;
@@ -214,7 +138,10 @@ export class InventoryStore {
     };
   }
 
-  private mapMaintenanceTaskRow(row: MaintenanceTaskRow, referenceDate?: string): MaintenanceTask {
+  private mapMaintenanceTaskRow(
+    row: MaintenanceTaskRow,
+    referenceDate?: string
+  ): MaintenanceTask {
     const status = row.status === 'completed' ? 'completed' : 'pending';
     const { urgency, daysUntilDue } = computeMaintenanceUrgency(
       status,
@@ -252,12 +179,12 @@ export class InventoryStore {
 
   // ---- Filaments ----
 
-  listFilaments(filters?: {
+  async listFilaments(filters?: {
     search?: string;
     material?: string;
     brand?: string;
     colorFamily?: string;
-  }): Filament[] {
+  }): Promise<Filament[]> {
     const conditions: string[] = [];
     const params: Array<string | number> = [];
 
@@ -282,21 +209,21 @@ export class InventoryStore {
     }
 
     const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
-    const stmt = this.db.prepare(
-      `SELECT * FROM filaments ${whereClause} ORDER BY updated_at DESC, created_at DESC`
-    );
-    const rows = stmt.all(...params) as unknown as FilamentRow[];
-    return rows.map((row) => this.mapFilamentRow(row));
+    const sql = `SELECT * FROM filaments ${whereClause} ORDER BY updated_at DESC, created_at DESC`;
+    const stmt = params.length ? this.db.prepare(sql).bind(...params) : this.db.prepare(sql);
+    const { results } = await stmt.all<FilamentRow>();
+    return results.map((row) => this.mapFilamentRow(row));
   }
 
-  getFilamentById(id: string): Filament | null {
-    const row = this.db
+  async getFilamentById(id: string): Promise<Filament | null> {
+    const row = await this.db
       .prepare('SELECT * FROM filaments WHERE id = ?')
-      .get(id) as unknown as FilamentRow | undefined;
+      .bind(id)
+      .first<FilamentRow>();
     return row ? this.mapFilamentRow(row) : null;
   }
 
-  createFilament(input: FilamentInput): Filament {
+  async createFilament(input: FilamentInput): Promise<Filament> {
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
     const colorHex = normalizeHexColor(input.colorHex, '#6B7280');
@@ -313,7 +240,7 @@ export class InventoryStore {
     const source: FilamentSource = input.source ?? 'manual';
     const sourcedJson = input.sourced ? JSON.stringify(input.sourced) : null;
 
-    this.db
+    await this.db
       .prepare(
         `INSERT INTO filaments (
           id, brand, color_name, color_hex, color_family, material,
@@ -322,7 +249,7 @@ export class InventoryStore {
           created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(
+      .bind(
         id,
         input.brand.trim() || 'Generic',
         input.colorName.trim() || 'Unknown Color',
@@ -341,13 +268,18 @@ export class InventoryStore {
         sourcedJson,
         now,
         now
-      );
+      )
+      .run();
 
-    return this.getFilamentById(id)!;
+    const created = await this.getFilamentById(id);
+    if (!created) {
+      throw new Error('Failed to load newly created filament');
+    }
+    return created;
   }
 
-  updateFilament(id: string, patch: Partial<FilamentInput>): Filament | null {
-    const existing = this.getFilamentById(id);
+  async updateFilament(id: string, patch: Partial<FilamentInput>): Promise<Filament | null> {
+    const existing = await this.getFilamentById(id);
     if (!existing) return null;
 
     const now = new Date().toISOString();
@@ -380,7 +312,7 @@ export class InventoryStore {
     // Preserve sourced metadata — user edits never overwrite sourced_json
     const sourcedJson = existing.sourced ? JSON.stringify(existing.sourced) : null;
 
-    this.db
+    await this.db
       .prepare(
         `UPDATE filaments SET
           brand = ?, color_name = ?, color_hex = ?, color_family = ?, material = ?,
@@ -389,7 +321,7 @@ export class InventoryStore {
           updated_at = ?
         WHERE id = ?`
       )
-      .run(
+      .bind(
         brand,
         colorName,
         colorHex,
@@ -406,78 +338,139 @@ export class InventoryStore {
         sourcedJson,
         now,
         id
-      );
+      )
+      .run();
 
     return this.getFilamentById(id);
   }
 
-  deleteFilament(id: string): Filament | null {
-    const existing = this.getFilamentById(id);
+  async deleteFilament(id: string): Promise<Filament | null> {
+    const existing = await this.getFilamentById(id);
     if (!existing) return null;
-    this.db.prepare('DELETE FROM filaments WHERE id = ?').run(id);
+    await this.db.prepare('DELETE FROM filaments WHERE id = ?').bind(id).run();
     return existing;
   }
 
   // ---- Printers ----
 
-  listPrinters(referenceDate?: string): PrinterWithDetails[] {
-    const printerRows = this.db
-      .prepare('SELECT * FROM printers ORDER BY created_at ASC')
-      .all() as unknown as PrinterRow[];
+  async listPrinters(referenceDate?: string): Promise<PrinterWithDetails[]> {
+    const [printersRes, tasksRes, historyRes, mountedRes] = await Promise.all([
+      this.db.prepare('SELECT * FROM printers ORDER BY created_at ASC').all<PrinterRow>(),
+      this.db
+        .prepare(
+          `SELECT * FROM maintenance_tasks
+           ORDER BY
+             CASE WHEN status = 'completed' THEN 1 ELSE 0 END ASC,
+             due_date ASC,
+             created_at ASC`
+        )
+        .all<MaintenanceTaskRow>(),
+      this.db
+        .prepare('SELECT * FROM maintenance_history ORDER BY completed_at DESC')
+        .all<MaintenanceHistoryRow>(),
+      this.db
+        .prepare(
+          `SELECT id, printer_id, brand, color_name, color_hex, material, remaining_weight_g
+           FROM filaments
+           WHERE printer_id IS NOT NULL
+           ORDER BY updated_at DESC`
+        )
+        .all<MountedFilamentRow>(),
+    ]);
 
-    return printerRows.map((row) => this.hydratePrinter(this.mapPrinterRow(row), referenceDate));
+    const tasksByPrinter = new Map<string, MaintenanceTask[]>();
+    for (const row of tasksRes.results) {
+      const list = tasksByPrinter.get(row.printer_id) ?? [];
+      list.push(this.mapMaintenanceTaskRow(row, referenceDate));
+      tasksByPrinter.set(row.printer_id, list);
+    }
+
+    const historyByPrinter = new Map<string, MaintenanceHistoryEntry[]>();
+    for (const row of historyRes.results) {
+      const list = historyByPrinter.get(row.printer_id) ?? [];
+      if (list.length < 50) {
+        list.push(this.mapHistoryRow(row));
+        historyByPrinter.set(row.printer_id, list);
+      }
+    }
+
+    const mountedByPrinter = new Map<string, PrinterWithDetails['mountedFilaments']>();
+    for (const row of mountedRes.results) {
+      const list = mountedByPrinter.get(row.printer_id) ?? [];
+      list.push({
+        id: row.id,
+        brand: row.brand,
+        colorName: row.color_name,
+        colorHex: row.color_hex,
+        material: row.material as FilamentMaterial,
+        remainingWeightG: row.remaining_weight_g,
+      });
+      mountedByPrinter.set(row.printer_id, list);
+    }
+
+    return printersRes.results.map((row) => {
+      const printer = this.mapPrinterRow(row);
+      const tasks = tasksByPrinter.get(printer.id) ?? [];
+      const history = historyByPrinter.get(printer.id) ?? [];
+      const mountedFilaments = mountedByPrinter.get(printer.id) ?? [];
+      const overdueCount = tasks.filter((t) => t.urgency === 'overdue').length;
+      const dueSoonCount = tasks.filter((t) => t.urgency === 'due_soon').length;
+
+      return {
+        ...printer,
+        tasks,
+        history,
+        mountedFilaments,
+        overdueCount,
+        dueSoonCount,
+      };
+    });
   }
 
-  getPrinterById(id: string, referenceDate?: string): PrinterWithDetails | null {
-    const row = this.db
+  async getPrinterById(id: string, referenceDate?: string): Promise<PrinterWithDetails | null> {
+    const row = await this.db
       .prepare('SELECT * FROM printers WHERE id = ?')
-      .get(id) as unknown as PrinterRow | undefined;
+      .bind(id)
+      .first<PrinterRow>();
     if (!row) return null;
-    return this.hydratePrinter(this.mapPrinterRow(row), referenceDate);
-  }
 
-  private hydratePrinter(printer: Printer, referenceDate?: string): PrinterWithDetails {
-    const taskRows = this.db
-      .prepare(
-        `SELECT * FROM maintenance_tasks
-         WHERE printer_id = ?
-         ORDER BY
-           CASE WHEN status = 'completed' THEN 1 ELSE 0 END ASC,
-           due_date ASC,
-           created_at ASC`
-      )
-      .all(printer.id) as unknown as MaintenanceTaskRow[];
+    const printer = this.mapPrinterRow(row);
 
-    const tasks = taskRows.map((r) => this.mapMaintenanceTaskRow(r, referenceDate));
+    const [taskRes, historyRes, mountedRes] = await Promise.all([
+      this.db
+        .prepare(
+          `SELECT * FROM maintenance_tasks
+           WHERE printer_id = ?
+           ORDER BY
+             CASE WHEN status = 'completed' THEN 1 ELSE 0 END ASC,
+             due_date ASC,
+             created_at ASC`
+        )
+        .bind(printer.id)
+        .all<MaintenanceTaskRow>(),
+      this.db
+        .prepare(
+          `SELECT * FROM maintenance_history
+           WHERE printer_id = ?
+           ORDER BY completed_at DESC
+           LIMIT 50`
+        )
+        .bind(printer.id)
+        .all<MaintenanceHistoryRow>(),
+      this.db
+        .prepare(
+          `SELECT id, printer_id, brand, color_name, color_hex, material, remaining_weight_g
+           FROM filaments
+           WHERE printer_id = ?
+           ORDER BY updated_at DESC`
+        )
+        .bind(printer.id)
+        .all<MountedFilamentRow>(),
+    ]);
 
-    const historyRows = this.db
-      .prepare(
-        `SELECT * FROM maintenance_history
-         WHERE printer_id = ?
-         ORDER BY completed_at DESC
-         LIMIT 50`
-      )
-      .all(printer.id) as unknown as MaintenanceHistoryRow[];
-
-    const history = historyRows.map((r) => this.mapHistoryRow(r));
-
-    const mountedRows = this.db
-      .prepare(
-        `SELECT id, brand, color_name, color_hex, material, remaining_weight_g
-         FROM filaments
-         WHERE printer_id = ?
-         ORDER BY updated_at DESC`
-      )
-      .all(printer.id) as unknown as Array<{
-      id: string;
-      brand: string;
-      color_name: string;
-      color_hex: string;
-      material: string;
-      remaining_weight_g: number;
-    }>;
-
-    const mountedFilaments = mountedRows.map((f) => ({
+    const tasks = taskRes.results.map((r) => this.mapMaintenanceTaskRow(r, referenceDate));
+    const history = historyRes.results.map((r) => this.mapHistoryRow(r));
+    const mountedFilaments = mountedRes.results.map((f) => ({
       id: f.id,
       brand: f.brand,
       colorName: f.color_name,
@@ -486,32 +479,29 @@ export class InventoryStore {
       remainingWeightG: f.remaining_weight_g,
     }));
 
-    const overdueCount = tasks.filter((t) => t.urgency === 'overdue').length;
-    const dueSoonCount = tasks.filter((t) => t.urgency === 'due_soon').length;
-
     return {
       ...printer,
       tasks,
       history,
       mountedFilaments,
-      overdueCount,
-      dueSoonCount,
+      overdueCount: tasks.filter((t) => t.urgency === 'overdue').length,
+      dueSoonCount: tasks.filter((t) => t.urgency === 'due_soon').length,
     };
   }
 
-  createPrinter(input: PrinterInput): PrinterWithDetails {
+  async createPrinter(input: PrinterInput): Promise<PrinterWithDetails> {
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
     const nozzleSizeMm = Number((input.nozzleSizeMm ?? 0.4).toFixed(2));
     const status: PrinterStatus = input.status ?? 'idle';
 
-    this.db
+    await this.db
       .prepare(
         `INSERT INTO printers (
           id, name, brand, model, nozzle_size_mm, status, photo_url, notes, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
-      .run(
+      .bind(
         id,
         input.name.trim(),
         input.brand.trim(),
@@ -522,13 +512,21 @@ export class InventoryStore {
         input.notes?.trim() ?? '',
         now,
         now
-      );
+      )
+      .run();
 
-    return this.getPrinterById(id)!;
+    const created = await this.getPrinterById(id);
+    if (!created) {
+      throw new Error('Failed to load newly created printer');
+    }
+    return created;
   }
 
-  updatePrinter(id: string, patch: Partial<PrinterInput>): PrinterWithDetails | null {
-    const existing = this.getPrinterById(id);
+  async updatePrinter(
+    id: string,
+    patch: Partial<PrinterInput>
+  ): Promise<PrinterWithDetails | null> {
+    const existing = await this.getPrinterById(id);
     if (!existing) return null;
 
     const now = new Date().toISOString();
@@ -543,42 +541,48 @@ export class InventoryStore {
     const photoUrl = patch.photoUrl !== undefined ? patch.photoUrl : existing.photoUrl;
     const notes = patch.notes !== undefined ? patch.notes.trim() : existing.notes;
 
-    this.db
+    await this.db
       .prepare(
         `UPDATE printers SET
           name = ?, brand = ?, model = ?, nozzle_size_mm = ?, status = ?,
           photo_url = ?, notes = ?, updated_at = ?
         WHERE id = ?`
       )
-      .run(name, brand, model, nozzleSizeMm, status, photoUrl, notes, now, id);
+      .bind(name, brand, model, nozzleSizeMm, status, photoUrl, notes, now, id)
+      .run();
 
     return this.getPrinterById(id);
   }
 
-  deletePrinter(id: string): PrinterWithDetails | null {
-    const existing = this.getPrinterById(id);
+  async deletePrinter(id: string): Promise<PrinterWithDetails | null> {
+    const existing = await this.getPrinterById(id);
     if (!existing) return null;
-    this.db.prepare('DELETE FROM printers WHERE id = ?').run(id);
+    await this.db.prepare('DELETE FROM printers WHERE id = ?').bind(id).run();
     return existing;
   }
 
   // ---- Maintenance Tasks ----
 
-  getMaintenanceTaskById(taskId: string, referenceDate?: string): MaintenanceTask | null {
-    const row = this.db
+  async getMaintenanceTaskById(
+    taskId: string,
+    referenceDate?: string
+  ): Promise<MaintenanceTask | null> {
+    const row = await this.db
       .prepare('SELECT * FROM maintenance_tasks WHERE id = ?')
-      .get(taskId) as unknown as MaintenanceTaskRow | undefined;
+      .bind(taskId)
+      .first<MaintenanceTaskRow>();
     return row ? this.mapMaintenanceTaskRow(row, referenceDate) : null;
   }
 
-  createMaintenanceTask(
+  async createMaintenanceTask(
     printerId: string,
     input: MaintenanceTaskInput,
     referenceDate?: string
-  ): MaintenanceTask | null {
-    const printerExists = this.db
+  ): Promise<MaintenanceTask | null> {
+    const printerExists = await this.db
       .prepare('SELECT id FROM printers WHERE id = ?')
-      .get(printerId);
+      .bind(printerId)
+      .first<{ id: string }>();
     if (!printerExists) return null;
 
     const now = new Date().toISOString();
@@ -586,14 +590,14 @@ export class InventoryStore {
     const intervalDays =
       input.intervalDays && input.intervalDays > 0 ? Math.round(input.intervalDays) : null;
 
-    this.db
+    await this.db
       .prepare(
         `INSERT INTO maintenance_tasks (
           id, printer_id, title, category, interval_days, due_date,
           status, last_completed_at, notes, created_at, updated_at
         ) VALUES (?, ?, ?, ?, ?, ?, 'pending', NULL, ?, ?, ?)`
       )
-      .run(
+      .bind(
         id,
         printerId,
         input.title.trim(),
@@ -603,17 +607,18 @@ export class InventoryStore {
         input.notes?.trim() ?? '',
         now,
         now
-      );
+      )
+      .run();
 
     return this.getMaintenanceTaskById(id, referenceDate);
   }
 
-  updateMaintenanceTask(
+  async updateMaintenanceTask(
     taskId: string,
     patch: Partial<MaintenanceTaskInput & { status: 'pending' | 'completed' }>,
     referenceDate?: string
-  ): MaintenanceTask | null {
-    const existing = this.getMaintenanceTaskById(taskId, referenceDate);
+  ): Promise<MaintenanceTask | null> {
+    const existing = await this.getMaintenanceTaskById(taskId, referenceDate);
     if (!existing) return null;
 
     const now = new Date().toISOString();
@@ -630,24 +635,25 @@ export class InventoryStore {
     const status = patch.status ?? existing.status;
     const notes = patch.notes !== undefined ? patch.notes.trim() : existing.notes;
 
-    this.db
+    await this.db
       .prepare(
         `UPDATE maintenance_tasks SET
           title = ?, category = ?, interval_days = ?, due_date = ?,
           status = ?, notes = ?, updated_at = ?
         WHERE id = ?`
       )
-      .run(title, category, intervalDays, dueDate, status, notes, now, taskId);
+      .bind(title, category, intervalDays, dueDate, status, notes, now, taskId)
+      .run();
 
     return this.getMaintenanceTaskById(taskId, referenceDate);
   }
 
-  completeMaintenanceTask(
+  async completeMaintenanceTask(
     taskId: string,
     options?: { notes?: string; completedDate?: string },
     referenceDate?: string
-  ): { task: MaintenanceTask; historyEntry: MaintenanceHistoryEntry } | null {
-    const existing = this.getMaintenanceTaskById(taskId, referenceDate);
+  ): Promise<{ task: MaintenanceTask; historyEntry: MaintenanceHistoryEntry } | null> {
+    const existing = await this.getMaintenanceTaskById(taskId, referenceDate);
     if (!existing) return null;
 
     const completedDate = options?.completedDate || referenceDate || todayIsoDate();
@@ -660,34 +666,34 @@ export class InventoryStore {
     const historyId = crypto.randomUUID();
     const historyNotes = options?.notes?.trim() ?? '';
 
-    this.db.exec('BEGIN');
-    try {
+    await this.db.batch([
       this.db
         .prepare(
           `UPDATE maintenance_tasks SET
             status = ?, due_date = ?, last_completed_at = ?, updated_at = ?
           WHERE id = ?`
         )
-        .run(nextState.status, nextState.dueDate, completedAt, completedAt, taskId);
-
+        .bind(nextState.status, nextState.dueDate, completedAt, completedAt, taskId),
       this.db
         .prepare(
           `INSERT INTO maintenance_history (
             id, task_id, printer_id, task_title, completed_at, notes
           ) VALUES (?, ?, ?, ?, ?, ?)`
         )
-        .run(historyId, taskId, existing.printerId, existing.title, completedAt, historyNotes);
+        .bind(historyId, taskId, existing.printerId, existing.title, completedAt, historyNotes),
+    ]);
 
-      this.db.exec('COMMIT');
-    } catch (error) {
-      this.db.exec('ROLLBACK');
-      throw error;
+    const [updatedTask, historyRow] = await Promise.all([
+      this.getMaintenanceTaskById(taskId, referenceDate),
+      this.db
+        .prepare('SELECT * FROM maintenance_history WHERE id = ?')
+        .bind(historyId)
+        .first<MaintenanceHistoryRow>(),
+    ]);
+
+    if (!updatedTask || !historyRow) {
+      throw new Error('Failed to load updated maintenance state');
     }
-
-    const updatedTask = this.getMaintenanceTaskById(taskId, referenceDate)!;
-    const historyRow = this.db
-      .prepare('SELECT * FROM maintenance_history WHERE id = ?')
-      .get(historyId) as unknown as MaintenanceHistoryRow;
 
     return {
       task: updatedTask,
@@ -695,20 +701,21 @@ export class InventoryStore {
     };
   }
 
-  deleteMaintenanceTask(taskId: string): boolean {
-    const result = this.db.prepare('DELETE FROM maintenance_tasks WHERE id = ?').run(taskId);
-    return Number(result.changes) > 0;
+  async deleteMaintenanceTask(taskId: string): Promise<boolean> {
+    const result = await this.db
+      .prepare('DELETE FROM maintenance_tasks WHERE id = ?')
+      .bind(taskId)
+      .run();
+    return Number(result.meta.changes ?? 0) > 0;
   }
 
   // ---- Stats ----
 
-  isEmpty(): boolean {
-    const f = this.db.prepare('SELECT COUNT(*) as c FROM filaments').get() as unknown as {
-      c: number;
-    };
-    const p = this.db.prepare('SELECT COUNT(*) as c FROM printers').get() as unknown as {
-      c: number;
-    };
-    return f.c === 0 && p.c === 0;
+  async isEmpty(): Promise<boolean> {
+    const [f, p] = await Promise.all([
+      this.db.prepare('SELECT COUNT(*) as c FROM filaments').first<{ c: number }>(),
+      this.db.prepare('SELECT COUNT(*) as c FROM printers').first<{ c: number }>(),
+    ]);
+    return (f?.c ?? 0) === 0 && (p?.c ?? 0) === 0;
   }
 }

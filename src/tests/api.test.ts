@@ -1,77 +1,132 @@
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-import type { AddressInfo } from 'node:net';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { createApp } from '../server/app.js';
-import { InventoryStore } from '../server/db.js';
+import { createWorkerApp } from '../worker/app';
+import type { WorkerEnv } from '../worker/env';
+import { createTestWorkerEnv } from './helpers/cfBindings';
 
 // 1x1 transparent PNG
 const TINY_PNG_DATA_URL =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
 
-describe('HTTP API endpoints', () => {
-  let store: InventoryStore;
-  let uploadsDir: string;
-  let baseUrl: string;
-  let closeServer: () => Promise<void>;
+describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
+  let app: ReturnType<typeof createWorkerApp>;
+  let env: WorkerEnv;
+  let r2Keys: () => string[];
+  let closeEnv: () => void;
 
-  beforeEach(async () => {
-    store = new InventoryStore(':memory:');
-    uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), '3d-inv-uploads-'));
-    const app = createApp({ store, uploadsDir, env: {} });
-
-    await new Promise<void>((resolve) => {
-      const server = app.listen(0, '127.0.0.1', () => {
-        const addr = server.address() as AddressInfo;
-        baseUrl = `http://127.0.0.1:${addr.port}`;
-        closeServer = () =>
-          new Promise<void>((res) => server.close(() => res()));
-        resolve();
-      });
-    });
+  beforeEach(() => {
+    app = createWorkerApp();
+    const created = createTestWorkerEnv();
+    env = created.env;
+    r2Keys = created.r2Keys;
+    closeEnv = created.close;
   });
 
-  afterEach(async () => {
-    await closeServer();
-    store.close();
-    fs.rmSync(uploadsDir, { recursive: true, force: true });
+  afterEach(() => {
+    closeEnv();
   });
 
   it('reports config status without exposing API keys', async () => {
-    const res = await fetch(`${baseUrl}/api/config/status`);
+    const res = await app.request('/api/config/status', {}, env);
     expect(res.status).toBe(200);
-    const body = (await res.json()) as Record<string, unknown>;
-    expect(body).toEqual({ visionConfigured: false, visionProvider: 'fallback' });
+    expect(await res.json()).toEqual({
+      visionConfigured: false,
+      visionProvider: 'fallback',
+    });
   });
 
-  it('uploads and serves photo files and blocks path traversal', async () => {
-    const uploadRes = await fetch(`${baseUrl}/api/uploads`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ imageDataUrl: TINY_PNG_DATA_URL }),
-    });
+  it('uploads photos to R2, serves them with Content-Type and cache headers, and blocks invalid keys', async () => {
+    const uploadRes = await app.request(
+      '/api/uploads',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageDataUrl: TINY_PNG_DATA_URL }),
+      },
+      env
+    );
     expect(uploadRes.status).toBe(201);
     const uploaded = (await uploadRes.json()) as { photoUrl: string; filename: string };
     expect(uploaded.photoUrl).toMatch(/^\/api\/uploads\/.+\.png$/);
+    expect(r2Keys()).toContain(uploaded.filename);
 
-    const fetchImg = await fetch(`${baseUrl}${uploaded.photoUrl}`);
+    const fetchImg = await app.request(uploaded.photoUrl, {}, env);
     expect(fetchImg.status).toBe(200);
+    expect(fetchImg.headers.get('content-type')).toBe('image/png');
+    expect(fetchImg.headers.get('cache-control')).toContain('immutable');
+    expect(fetchImg.headers.get('etag')).toBeTruthy();
 
-    const traversal = await fetch(`${baseUrl}/api/uploads/..%2Fpackage.json`);
+    const traversal = await app.request('/api/uploads/..%2Fpackage.json', {}, env);
     expect(traversal.status).toBe(404);
+
+    const badMime = await app.request(
+      '/api/uploads',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageDataUrl: 'data:text/plain;base64,SGVsbG8=' }),
+      },
+      env
+    );
+    expect(badMime.status).toBe(400);
   });
 
-  it('analyzes a filament photo via fallback when no vision key is configured', async () => {
-    const res = await fetch(`${baseUrl}/api/vision/analyze-filament`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        imageDataUrl: TINY_PNG_DATA_URL,
-        fallbackColorHex: '#EA580C',
-        fallbackColorName: 'Signal Orange',
-      }),
-    });
+  it('deletes associated R2 photos when a filament is deleted', async () => {
+    const uploadRes = await app.request(
+      '/api/uploads',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageDataUrl: TINY_PNG_DATA_URL }),
+      },
+      env
+    );
+    const { photoUrl, filename } = (await uploadRes.json()) as {
+      photoUrl: string;
+      filename: string;
+    };
+
+    const createRes = await app.request(
+      '/api/filaments',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: 'Polymaker',
+          colorName: 'Emerald Green',
+          colorHex: '#16A34A',
+          material: 'PETG',
+          photoUrl,
+        }),
+      },
+      env
+    );
+    expect(createRes.status).toBe(201);
+    const { filament } = (await createRes.json()) as { filament: { id: string } };
+    expect(r2Keys()).toContain(filename);
+
+    const delRes = await app.request(
+      `/api/filaments/${filament.id}`,
+      { method: 'DELETE' },
+      env
+    );
+    expect(delRes.status).toBe(200);
+    expect(r2Keys()).not.toContain(filename);
+  });
+
+  it('analyzes a filament photo via fallback when no vision secret is configured', async () => {
+    const res = await app.request(
+      '/api/vision/analyze-filament',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageDataUrl: TINY_PNG_DATA_URL,
+          fallbackColorHex: '#EA580C',
+          fallbackColorName: 'Signal Orange',
+        }),
+      },
+      env
+    );
     expect(res.status).toBe(200);
     const data = (await res.json()) as {
       mode: string;
@@ -82,58 +137,70 @@ describe('HTTP API endpoints', () => {
     expect(data.detected.colorName).toBe('Signal Orange');
   });
 
-  it('supports end-to-end filament, printer, and maintenance CRUD workflows', async () => {
-    // Create printer
-    const pRes = await fetch(`${baseUrl}/api/printers`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Voron 2.4',
-        brand: 'Voron',
-        model: '2.4 R2',
-        nozzleSizeMm: 0.4,
-        status: 'active',
-      }),
-    });
+  it('supports end-to-end filament, printer, and maintenance CRUD workflows on D1', async () => {
+    const pRes = await app.request(
+      '/api/printers',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Voron 2.4',
+          brand: 'Voron',
+          model: '2.4 R2',
+          nozzleSizeMm: 0.4,
+          status: 'active',
+        }),
+      },
+      env
+    );
     expect(pRes.status).toBe(201);
     const { printer } = (await pRes.json()) as { printer: { id: string } };
 
-    // Create filament mounted on printer
-    const fRes = await fetch(`${baseUrl}/api/filaments`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        brand: 'Polymaker',
-        colorName: 'Galaxy Black',
-        colorHex: '#18181B',
-        material: 'ABS',
-        freshWeightG: 1000,
-        remainingWeightG: 850,
-        printerId: printer.id,
-        location: 'Voron 2.4',
-      }),
-    });
+    const fRes = await app.request(
+      '/api/filaments',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: 'Polymaker',
+          colorName: 'Galaxy Black',
+          colorHex: '#18181B',
+          material: 'ABS',
+          freshWeightG: 1000,
+          remainingWeightG: 850,
+          printerId: printer.id,
+          location: 'Voron 2.4',
+        }),
+      },
+      env
+    );
     expect(fRes.status).toBe(201);
 
-    // Create maintenance task
-    const tRes = await fetch(`${baseUrl}/api/printers/${printer.id}/maintenance`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        title: 'Belt tension check',
-        intervalDays: 45,
-        dueDate: '2026-11-20',
-      }),
-    });
+    const tRes = await app.request(
+      `/api/printers/${printer.id}/maintenance`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Belt tension check',
+          intervalDays: 45,
+          dueDate: '2026-11-20',
+        }),
+      },
+      env
+    );
     expect(tRes.status).toBe(201);
     const { task } = (await tRes.json()) as { task: { id: string } };
 
-    // Complete maintenance task
-    const cRes = await fetch(`${baseUrl}/api/maintenance/${task.id}/complete`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ notes: 'Tuned to 110Hz', completedDate: '2026-11-22' }),
-    });
+    const cRes = await app.request(
+      `/api/maintenance/${task.id}/complete`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes: 'Tuned to 110Hz', completedDate: '2026-11-22' }),
+      },
+      env
+    );
     expect(cRes.status).toBe(200);
     const completed = (await cRes.json()) as {
       task: { dueDate: string };
@@ -142,8 +209,7 @@ describe('HTTP API endpoints', () => {
     expect(completed.task.dueDate).toBe('2027-01-06');
     expect(completed.historyEntry.notes).toBe('Tuned to 110Hz');
 
-    // Verify hydrated printer reflects mounted spool and history
-    const listRes = await fetch(`${baseUrl}/api/printers`);
+    const listRes = await app.request('/api/printers', {}, env);
     const { printers } = (await listRes.json()) as {
       printers: Array<{ mountedFilaments: unknown[]; history: unknown[] }>;
     };
@@ -152,11 +218,11 @@ describe('HTTP API endpoints', () => {
     expect(printers[0]?.history).toHaveLength(1);
   });
 
-  it('seeds sample workshop data on empty DB and refuses duplicate seeding', async () => {
-    const first = await fetch(`${baseUrl}/api/demo/seed`, { method: 'POST' });
+  it('seeds sample workshop data on empty D1 and refuses duplicate seeding', async () => {
+    const first = await app.request('/api/demo/seed', { method: 'POST' }, env);
     expect(first.status).toBe(201);
 
-    const second = await fetch(`${baseUrl}/api/demo/seed`, { method: 'POST' });
+    const second = await app.request('/api/demo/seed', { method: 'POST' }, env);
     expect(second.status).toBe(409);
   });
 });

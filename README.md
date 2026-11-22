@@ -53,6 +53,62 @@ A new spool defaults to a default location. That default can be overridden at cr
 
 ## Where code goes
 
-Application source will live under [`src/`](src/). See [`src/README.md`](src/README.md). Nothing there is implemented in this bootstrap.
+Application source lives under [`src/`](src/) (`src/client/`, `src/worker/`, `src/shared/`, `src/tests/`) with Cloudflare D1 SQL migrations under `migrations/`. See [`src/README.md`](src/README.md).
+
+## Local Development (Cloudflare Workers + D1 + R2)
+
+No Cloudflare account credentials are required locally — Wrangler/Miniflare emulates D1 and R2 on your machine.
+
+```bash
+npm install
+npm run db:migrate:local
+npm run dev
+```
+
+Open `http://localhost:5173`. Optional: copy `.dev.vars.example` to `.dev.vars` to test AI vision locally (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). Without a key, the app uses local dominant-color extraction fallback.
+
+## Deploying to Cloudflare
+
+1. **Authenticate Wrangler** (one-time):
+
+   ```bash
+   npx wrangler login
+   ```
+
+2. **Create the D1 database and R2 bucket**:
+
+   ```bash
+   npx wrangler d1 create 3d-inventory-db
+   npx wrangler r2 bucket create 3d-inventory-photos
+   ```
+
+3. **Update `wrangler.jsonc`**:
+   - Paste the `database_id` returned by `wrangler d1 create` into `d1_databases[0].database_id` (replacing `REPLACE_WITH_D1_DATABASE_ID`).
+   - If you chose a different database or bucket name, update `database_name` / `bucket_name` to match, then run `npm run cf-typegen`.
+
+4. **Apply D1 migrations to remote**:
+
+   ```bash
+   npm run db:migrate:remote
+   ```
+
+5. **Set optional AI vision secrets** (strictly server-side; skip if using local color fallback):
+
+   ```bash
+   npx wrangler secret put OPENAI_API_KEY
+   # Or use Anthropic instead:
+   # npx wrangler secret put ANTHROPIC_API_KEY
+   ```
+
+   Optional vars/secrets: `VISION_PROVIDER` (`auto` | `openai` | `anthropic`), `OPENAI_BASE_URL`, `VISION_MODEL` (default `gpt-4o-mini`), `ANTHROPIC_VISION_MODEL` (default `claude-3-5-sonnet-latest`).
+
+6. **Build and deploy**:
+
+   ```bash
+   npm run deploy
+   ```
+
+7. **Optional — Lock down personal phone access with Cloudflare Access**:
+   - Your deployed `*.workers.dev` or custom-domain URL is public by default. To keep your personal workshop inventory private while staying convenient on your phone, attach a custom domain in the Cloudflare Dashboard (**Workers & Pages → 3d-inventory → Settings → Domains & Routes**) and protect it with a free **Cloudflare Zero Trust Access** self-hosted application policy (e.g. one-time email PIN or Google/GitHub login restricted to your email).
 
 Parked, not in v1: OrcaSlicer + Klipper usage tracking (design spec, "Later / Parked").

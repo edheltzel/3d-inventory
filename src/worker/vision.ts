@@ -3,17 +3,11 @@ import {
   type ConfigStatus,
   type FilamentMaterial,
   type VisionAnalysisResult,
-} from '../shared/types.js';
-import { findNearestFilamentColor, normalizeHexColor } from '../shared/colors.js';
+} from '../shared/types';
+import { findNearestFilamentColor, normalizeHexColor } from '../shared/colors';
+import type { VisionSecretVars } from './env';
 
-export interface VisionEnv {
-  VISION_PROVIDER?: string;
-  OPENAI_API_KEY?: string;
-  OPENAI_BASE_URL?: string;
-  VISION_MODEL?: string;
-  ANTHROPIC_API_KEY?: string;
-  ANTHROPIC_VISION_MODEL?: string;
-}
+export type VisionEnv = VisionSecretVars;
 
 export interface VisionAnalyzeInput {
   imageBase64: string;
@@ -80,7 +74,6 @@ export function normalizeMaterial(raw: unknown): FilamentMaterial {
 
 export function parseWeightGrams(raw: unknown): number | null {
   if (typeof raw === 'number' && Number.isFinite(raw) && raw > 0) {
-    // Handle values accidentally passed in kg (e.g., 1 or 0.75)
     if (raw <= 10) return Math.round(raw * 1000);
     return Math.round(raw);
   }
@@ -237,7 +230,7 @@ export function buildFallbackVisionResult(
   };
 }
 
-export function getVisionConfigStatus(env: VisionEnv = process.env): ConfigStatus {
+export function getVisionConfigStatus(env: VisionEnv = {}): ConfigStatus {
   const pref = (env.VISION_PROVIDER || 'auto').toLowerCase();
   const hasOpenAi = Boolean(env.OPENAI_API_KEY?.trim());
   const hasAnthropic = Boolean(env.ANTHROPIC_API_KEY?.trim());
@@ -384,7 +377,7 @@ async function callAnthropicVision(
 
 export async function analyzeFilamentPhoto(
   input: VisionAnalyzeInput,
-  env: VisionEnv = process.env,
+  env: VisionEnv = {},
   fetchFn: typeof fetch = fetch
 ): Promise<VisionAnalysisResult> {
   const status = getVisionConfigStatus(env);

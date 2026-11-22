@@ -1,4 +1,4 @@
-import type { MaintenanceTaskUrgency } from '../shared/types.js';
+import type { MaintenanceTaskUrgency } from '../shared/types';
 
 export const DUE_SOON_THRESHOLD_DAYS = 7;
 

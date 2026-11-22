@@ -2,9 +2,15 @@
 .env
 .env.*
 !.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
 *.pem
 *.key
 *.p12
+
+# Cloudflare Wrangler local state
+.wrangler/
 
 # OS
 .DS_Store

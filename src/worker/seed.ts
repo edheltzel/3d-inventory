@@ -1,14 +1,14 @@
-import type { InventoryStore } from './db.js';
-import { addDaysToIsoDate, todayIsoDate } from './maintenance.js';
+import type { D1InventoryStore } from './db';
+import { addDaysToIsoDate, todayIsoDate } from './maintenance';
 
-export function seedSampleWorkshop(store: InventoryStore): {
+export async function seedSampleWorkshop(store: D1InventoryStore): Promise<{
   printersCreated: number;
   filamentsCreated: number;
   tasksCreated: number;
-} {
+}> {
   const today = todayIsoDate();
 
-  const x1c = store.createPrinter({
+  const x1c = await store.createPrinter({
     name: 'Bambu X1C — Workbench',
     brand: 'Bambu Lab',
     model: 'X1-Carbon',
@@ -17,7 +17,7 @@ export function seedSampleWorkshop(store: InventoryStore): {
     notes: 'Hardened steel 0.4mm nozzle installed. Textured PEI plate.',
   });
 
-  const mk4s = store.createPrinter({
+  const mk4s = await store.createPrinter({
     name: 'Prusa MK4S — Shelf Bay',
     brand: 'Prusa Research',
     model: 'MK4S',
@@ -26,7 +26,7 @@ export function seedSampleWorkshop(store: InventoryStore): {
     notes: 'High-flow 0.6mm brass nozzle for structural PETG & functional parts.',
   });
 
-  const voron = store.createPrinter({
+  const voron = await store.createPrinter({
     name: 'Voron 0.2 — Mini Enclosure',
     brand: 'Voron Design',
     model: 'V0.2 R1',
@@ -139,13 +139,12 @@ export function seedSampleWorkshop(store: InventoryStore): {
   ];
 
   for (const f of sampleFilaments) {
-    store.createFilament(f);
+    await store.createFilament(f);
   }
 
   let tasksCreated = 0;
 
-  // X1C tasks (1 overdue, 1 due soon, 1 upcoming)
-  const x1cCarbon = store.createMaintenanceTask(x1c.id, {
+  const x1cCarbon = await store.createMaintenanceTask(x1c.id, {
     title: 'Clean carbon rods & Z-lead screws',
     category: 'lubrication',
     intervalDays: 30,
@@ -154,7 +153,7 @@ export function seedSampleWorkshop(store: InventoryStore): {
   });
   if (x1cCarbon) tasksCreated++;
 
-  const x1cNozzle = store.createMaintenanceTask(x1c.id, {
+  const x1cNozzle = await store.createMaintenanceTask(x1c.id, {
     title: 'Inspect & swap 0.4mm nozzle',
     category: 'nozzle',
     intervalDays: 90,
@@ -163,7 +162,7 @@ export function seedSampleWorkshop(store: InventoryStore): {
   });
   if (x1cNozzle) tasksCreated++;
 
-  const x1cPtfe = store.createMaintenanceTask(x1c.id, {
+  const x1cPtfe = await store.createMaintenanceTask(x1c.id, {
     title: 'PTFE tube wear check (AMS to toolhead)',
     category: 'ptfe',
     intervalDays: 60,
@@ -172,8 +171,7 @@ export function seedSampleWorkshop(store: InventoryStore): {
   });
   if (x1cPtfe) tasksCreated++;
 
-  // Log one historical completion on X1C
-  const x1cWash = store.createMaintenanceTask(x1c.id, {
+  const x1cWash = await store.createMaintenanceTask(x1c.id, {
     title: 'Wash textured PEI build plate',
     category: 'bed',
     intervalDays: 14,
@@ -182,14 +180,13 @@ export function seedSampleWorkshop(store: InventoryStore): {
   });
   if (x1cWash) {
     tasksCreated++;
-    store.completeMaintenanceTask(x1cWash.id, {
+    await store.completeMaintenanceTask(x1cWash.id, {
       notes: 'Scrubbed both sides with warm soapy water, dried lint-free.',
       completedDate: addDaysToIsoDate(today, -2),
     });
   }
 
-  // MK4S tasks
-  const mk4Bed = store.createMaintenanceTask(mk4s.id, {
+  const mk4Bed = await store.createMaintenanceTask(mk4s.id, {
     title: 'Bed leveling & loadcell calibration check',
     category: 'calibration',
     intervalDays: 30,
@@ -198,7 +195,7 @@ export function seedSampleWorkshop(store: InventoryStore): {
   });
   if (mk4Bed) tasksCreated++;
 
-  const mk4Rods = store.createMaintenanceTask(mk4s.id, {
+  const mk4Rods = await store.createMaintenanceTask(mk4s.id, {
     title: 'Lubricate X/Y smooth rods',
     category: 'lubrication',
     intervalDays: 45,
@@ -207,8 +204,7 @@ export function seedSampleWorkshop(store: InventoryStore): {
   });
   if (mk4Rods) tasksCreated++;
 
-  // Voron tasks
-  const voronBelts = store.createMaintenanceTask(voron.id, {
+  const voronBelts = await store.createMaintenanceTask(voron.id, {
     title: 'CoreXY belt tension check (110Hz)',
     category: 'belts',
     intervalDays: 60,
@@ -217,7 +213,7 @@ export function seedSampleWorkshop(store: InventoryStore): {
   });
   if (voronBelts) tasksCreated++;
 
-  const voronFilter = store.createMaintenanceTask(voron.id, {
+  const voronFilter = await store.createMaintenanceTask(voron.id, {
     title: 'Replace Nevermore activated carbon',
     category: 'general',
     intervalDays: null,

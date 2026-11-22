@@ -3,7 +3,7 @@ import {
   addDaysToIsoDate,
   computeMaintenanceUrgency,
   computeNextTaskStateOnComplete,
-} from '../server/maintenance.js';
+} from '../worker/maintenance';
 
 describe('maintenance scheduling logic', () => {
   it('classifies overdue, due soon, upcoming, and completed tasks accurately', () => {
