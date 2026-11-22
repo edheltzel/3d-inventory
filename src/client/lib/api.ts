@@ -1,0 +1,175 @@
+import type {
+  ConfigStatus,
+  Filament,
+  FilamentInput,
+  MaintenanceHistoryEntry,
+  MaintenanceTask,
+  MaintenanceTaskInput,
+  PrinterInput,
+  PrinterWithDetails,
+  VisionAnalysisResult,
+} from '../../shared/types';
+
+async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
+  const response = await fetch(url, init);
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const message =
+      typeof payload?.error === 'string'
+        ? payload.error
+        : `Request failed (${response.status})`;
+    throw new Error(message);
+  }
+  return payload as T;
+}
+
+export const api = {
+  getConfigStatus(): Promise<ConfigStatus> {
+    return requestJson<ConfigStatus>('/api/config/status');
+  },
+
+  seedSampleWorkshop(): Promise<{
+    printersCreated: number;
+    filamentsCreated: number;
+    tasksCreated: number;
+  }> {
+    return requestJson('/api/demo/seed', { method: 'POST' });
+  },
+
+  uploadPhotoDataUrl(imageDataUrl: string): Promise<{ filename: string; photoUrl: string }> {
+    return requestJson('/api/uploads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageDataUrl }),
+    });
+  },
+
+  analyzeFilamentPhoto(payload: {
+    imageDataUrl: string;
+    fallbackColorHex?: string;
+    fallbackColorName?: string;
+  }): Promise<VisionAnalysisResult> {
+    return requestJson<VisionAnalysisResult>('/api/vision/analyze-filament', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+  },
+
+  // ---- Filaments ----
+
+  async listFilaments(filters?: {
+    search?: string;
+    material?: string;
+    brand?: string;
+    colorFamily?: string;
+  }): Promise<Filament[]> {
+    const params = new URLSearchParams();
+    if (filters?.search?.trim()) params.set('search', filters.search.trim());
+    if (filters?.material && filters.material !== 'all') params.set('material', filters.material);
+    if (filters?.brand && filters.brand !== 'all') params.set('brand', filters.brand);
+    if (filters?.colorFamily && filters.colorFamily !== 'all') {
+      params.set('colorFamily', filters.colorFamily);
+    }
+    const qs = params.toString();
+    const res = await requestJson<{ filaments: Filament[] }>(
+      `/api/filaments${qs ? `?${qs}` : ''}`
+    );
+    return res.filaments;
+  },
+
+  async createFilament(input: FilamentInput): Promise<Filament> {
+    const res = await requestJson<{ filament: Filament }>('/api/filaments', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    return res.filament;
+  },
+
+  async updateFilament(id: string, patch: Partial<FilamentInput>): Promise<Filament> {
+    const res = await requestJson<{ filament: Filament }>(`/api/filaments/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    return res.filament;
+  },
+
+  async deleteFilament(id: string): Promise<void> {
+    await requestJson(`/api/filaments/${id}`, { method: 'DELETE' });
+  },
+
+  // ---- Printers ----
+
+  async listPrinters(): Promise<PrinterWithDetails[]> {
+    const res = await requestJson<{ printers: PrinterWithDetails[] }>('/api/printers');
+    return res.printers;
+  },
+
+  async createPrinter(input: PrinterInput): Promise<PrinterWithDetails> {
+    const res = await requestJson<{ printer: PrinterWithDetails }>('/api/printers', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    return res.printer;
+  },
+
+  async updatePrinter(id: string, patch: Partial<PrinterInput>): Promise<PrinterWithDetails> {
+    const res = await requestJson<{ printer: PrinterWithDetails }>(`/api/printers/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    return res.printer;
+  },
+
+  async deletePrinter(id: string): Promise<void> {
+    await requestJson(`/api/printers/${id}`, { method: 'DELETE' });
+  },
+
+  // ---- Maintenance ----
+
+  async createMaintenanceTask(
+    printerId: string,
+    input: MaintenanceTaskInput
+  ): Promise<MaintenanceTask> {
+    const res = await requestJson<{ task: MaintenanceTask }>(
+      `/api/printers/${printerId}/maintenance`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(input),
+      }
+    );
+    return res.task;
+  },
+
+  async updateMaintenanceTask(
+    taskId: string,
+    patch: Partial<MaintenanceTaskInput & { status: 'pending' | 'completed' }>
+  ): Promise<MaintenanceTask> {
+    const res = await requestJson<{ task: MaintenanceTask }>(`/api/maintenance/${taskId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(patch),
+    });
+    return res.task;
+  },
+
+  async completeMaintenanceTask(
+    taskId: string,
+    options?: { notes?: string; completedDate?: string }
+  ): Promise<{ task: MaintenanceTask; historyEntry: MaintenanceHistoryEntry }> {
+    return requestJson(`/api/maintenance/${taskId}/complete`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(options ?? {}),
+    });
+  },
+
+  async deleteMaintenanceTask(taskId: string): Promise<void> {
+    await requestJson(`/api/maintenance/${taskId}`, { method: 'DELETE' });
+  },
+};
