@@ -1,0 +1,228 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createWorkerApp } from '../worker/app';
+import type { WorkerEnv } from '../worker/env';
+import { createTestWorkerEnv } from './helpers/cfBindings';
+
+// 1x1 transparent PNG
+const TINY_PNG_DATA_URL =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+
+describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
+  let app: ReturnType<typeof createWorkerApp>;
+  let env: WorkerEnv;
+  let r2Keys: () => string[];
+  let closeEnv: () => void;
+
+  beforeEach(() => {
+    app = createWorkerApp();
+    const created = createTestWorkerEnv();
+    env = created.env;
+    r2Keys = created.r2Keys;
+    closeEnv = created.close;
+  });
+
+  afterEach(() => {
+    closeEnv();
+  });
+
+  it('reports config status without exposing API keys', async () => {
+    const res = await app.request('/api/config/status', {}, env);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      visionConfigured: false,
+      visionProvider: 'fallback',
+    });
+  });
+
+  it('uploads photos to R2, serves them with Content-Type and cache headers, and blocks invalid keys', async () => {
+    const uploadRes = await app.request(
+      '/api/uploads',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageDataUrl: TINY_PNG_DATA_URL }),
+      },
+      env
+    );
+    expect(uploadRes.status).toBe(201);
+    const uploaded = (await uploadRes.json()) as { photoUrl: string; filename: string };
+    expect(uploaded.photoUrl).toMatch(/^\/api\/uploads\/.+\.png$/);
+    expect(r2Keys()).toContain(uploaded.filename);
+
+    const fetchImg = await app.request(uploaded.photoUrl, {}, env);
+    expect(fetchImg.status).toBe(200);
+    expect(fetchImg.headers.get('content-type')).toBe('image/png');
+    expect(fetchImg.headers.get('cache-control')).toContain('immutable');
+    expect(fetchImg.headers.get('etag')).toBeTruthy();
+
+    const traversal = await app.request('/api/uploads/..%2Fpackage.json', {}, env);
+    expect(traversal.status).toBe(404);
+
+    const badMime = await app.request(
+      '/api/uploads',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageDataUrl: 'data:text/plain;base64,SGVsbG8=' }),
+      },
+      env
+    );
+    expect(badMime.status).toBe(400);
+  });
+
+  it('deletes associated R2 photos when a filament is deleted', async () => {
+    const uploadRes = await app.request(
+      '/api/uploads',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageDataUrl: TINY_PNG_DATA_URL }),
+      },
+      env
+    );
+    const { photoUrl, filename } = (await uploadRes.json()) as {
+      photoUrl: string;
+      filename: string;
+    };
+
+    const createRes = await app.request(
+      '/api/filaments',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: 'Polymaker',
+          colorName: 'Emerald Green',
+          colorHex: '#16A34A',
+          material: 'PETG',
+          photoUrl,
+        }),
+      },
+      env
+    );
+    expect(createRes.status).toBe(201);
+    const { filament } = (await createRes.json()) as { filament: { id: string } };
+    expect(r2Keys()).toContain(filename);
+
+    const delRes = await app.request(
+      `/api/filaments/${filament.id}`,
+      { method: 'DELETE' },
+      env
+    );
+    expect(delRes.status).toBe(200);
+    expect(r2Keys()).not.toContain(filename);
+  });
+
+  it('analyzes a filament photo via fallback when no vision secret is configured', async () => {
+    const res = await app.request(
+      '/api/vision/analyze-filament',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          imageDataUrl: TINY_PNG_DATA_URL,
+          fallbackColorHex: '#EA580C',
+          fallbackColorName: 'Signal Orange',
+        }),
+      },
+      env
+    );
+    expect(res.status).toBe(200);
+    const data = (await res.json()) as {
+      mode: string;
+      detected: { colorHex: string; colorName: string };
+    };
+    expect(data.mode).toBe('fallback');
+    expect(data.detected.colorHex).toBe('#EA580C');
+    expect(data.detected.colorName).toBe('Signal Orange');
+  });
+
+  it('supports end-to-end filament, printer, and maintenance CRUD workflows on D1', async () => {
+    const pRes = await app.request(
+      '/api/printers',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: 'Voron 2.4',
+          brand: 'Voron',
+          model: '2.4 R2',
+          nozzleSizeMm: 0.4,
+          status: 'active',
+        }),
+      },
+      env
+    );
+    expect(pRes.status).toBe(201);
+    const { printer } = (await pRes.json()) as { printer: { id: string } };
+
+    const fRes = await app.request(
+      '/api/filaments',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          brand: 'Polymaker',
+          colorName: 'Galaxy Black',
+          colorHex: '#18181B',
+          material: 'ABS',
+          freshWeightG: 1000,
+          remainingWeightG: 850,
+          printerId: printer.id,
+          location: 'Voron 2.4',
+        }),
+      },
+      env
+    );
+    expect(fRes.status).toBe(201);
+
+    const tRes = await app.request(
+      `/api/printers/${printer.id}/maintenance`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          title: 'Belt tension check',
+          intervalDays: 45,
+          dueDate: '2026-11-20',
+        }),
+      },
+      env
+    );
+    expect(tRes.status).toBe(201);
+    const { task } = (await tRes.json()) as { task: { id: string } };
+
+    const cRes = await app.request(
+      `/api/maintenance/${task.id}/complete`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ notes: 'Tuned to 110Hz', completedDate: '2026-11-22' }),
+      },
+      env
+    );
+    expect(cRes.status).toBe(200);
+    const completed = (await cRes.json()) as {
+      task: { dueDate: string };
+      historyEntry: { notes: string };
+    };
+    expect(completed.task.dueDate).toBe('2027-01-06');
+    expect(completed.historyEntry.notes).toBe('Tuned to 110Hz');
+
+    const listRes = await app.request('/api/printers', {}, env);
+    const { printers } = (await listRes.json()) as {
+      printers: Array<{ mountedFilaments: unknown[]; history: unknown[] }>;
+    };
+    expect(printers).toHaveLength(1);
+    expect(printers[0]?.mountedFilaments).toHaveLength(1);
+    expect(printers[0]?.history).toHaveLength(1);
+  });
+
+  it('seeds sample workshop data on empty D1 and refuses duplicate seeding', async () => {
+    const first = await app.request('/api/demo/seed', { method: 'POST' }, env);
+    expect(first.status).toBe(201);
+
+    const second = await app.request('/api/demo/seed', { method: 'POST' }, env);
+    expect(second.status).toBe(409);
+  });
+});
