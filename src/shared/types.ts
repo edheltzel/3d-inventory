@@ -65,6 +65,8 @@ export interface Filament {
   remainingWeightG: number;
   quantity: number;
   location: string;
+  locationId: string | null;
+  locationConfirmedAt: string | null;
   printerId: string | null;
   photoUrl: string | null;
   notes: string;
@@ -84,6 +86,7 @@ export interface FilamentInput {
   remainingWeightG?: number;
   quantity?: number;
   location?: string;
+  locationId?: string | null;
   printerId?: string | null;
   photoUrl?: string | null;
   notes?: string;

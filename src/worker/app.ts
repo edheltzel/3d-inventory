@@ -5,7 +5,11 @@ import {
   PRINTER_STATUSES,
   type FilamentSourcedData,
 } from '../shared/types';
-import { D1InventoryStore } from './db';
+import { D1InventoryStore, LocationError } from './db';
+import { MAX_LOCATION_LEVELS, splitLocationPath } from '../shared/locations';
+import type { GtinIndex } from '../shared/barcode';
+import { lookupGtin, normalizeGtin } from '../shared/barcode';
+import { mapImportRows, type ImportColumnMap } from '../shared/import';
 import type { WorkerEnv } from './env';
 import {
   MAX_UPLOAD_BYTES,
@@ -33,7 +37,8 @@ const filamentCreateSchema = z.object({
   freshWeightG: z.coerce.number().min(0).max(50000).optional(),
   remainingWeightG: z.coerce.number().min(0).max(50000).optional(),
   quantity: z.coerce.number().int().min(1).max(999).optional(),
-  location: z.string().trim().max(200).optional(),
+  location: z.string().trim().max(400).optional(),
+  locationId: z.string().trim().min(1).nullable().optional(),
   printerId: z.string().trim().nullable().optional(),
   photoUrl: z.string().trim().max(500).nullable().optional(),
   notes: z.string().max(2000).optional(),
@@ -84,6 +89,77 @@ const visionAnalyzeBodySchema = z.object({
 const dataUrlUploadSchema = z.object({
   imageDataUrl: z.string().min(20),
 });
+
+const locationCreateSchema = z.object({
+  name: z.string().trim().min(1, 'A location needs a name.').max(60),
+  parentId: z.string().trim().nullable().optional(),
+});
+
+const locationRenameSchema = z.object({
+  name: z.string().trim().min(1, 'A location needs a name.').max(60),
+});
+
+const barcodeLookupSchema = z.object({
+  code: z.string().trim().min(1, 'Scan or type a barcode.').max(32),
+});
+
+const importRowSchema = z.object({
+  brand: z.string().trim().min(1).max(120),
+  colorName: z.string().trim().min(1).max(120),
+  colorHex: z.string().trim().regex(/^#?[0-9a-fA-F]{3}([0-9a-fA-F]{3})?$/),
+  material: z.enum(FILAMENT_MATERIALS),
+  freshWeightG: z.number().min(0).max(50000).optional(),
+  remainingWeightG: z.number().min(0).max(50000).optional(),
+  quantity: z.number().int().min(1).max(999).optional(),
+  location: z.string().trim().max(400).refine(
+    (path) => splitLocationPath(path).length <= MAX_LOCATION_LEVELS,
+    'Location has more than 6 levels.'
+  ).optional(),
+  notes: z.string().max(2000).optional(),
+});
+
+const importCommitSchema = z.object({
+  rows: z.array(importRowSchema).min(1).max(2000),
+});
+
+const importPreviewSchema = z.object({
+  headers: z.array(z.string()).max(50),
+  rows: z.array(z.array(z.string())).max(2000),
+  columnMap: z.object({
+    brand: z.number().int().nullable(),
+    colorName: z.number().int().nullable(),
+    material: z.number().int().nullable(),
+    weightGrams: z.number().int().nullable(),
+    location: z.number().int().nullable(),
+    quantity: z.number().int().nullable(),
+    notes: z.number().int().nullable(),
+  }),
+});
+
+const OFD_GTIN_INDEX_URL = 'https://api.openfilamentdatabase.org/api/v1/gtin-index.json';
+const OFD_CACHE_KEY = 'ofd:gtin-index';
+const OFD_CACHE_TTL_SECONDS = 24 * 60 * 60;
+
+async function loadGtinIndex(
+  fetchFn: typeof fetch,
+  cache?: { get(key: string, type: 'json'): Promise<unknown>; put(key: string, value: string, options?: { expirationTtl?: number }): Promise<unknown> }
+): Promise<GtinIndex> {
+  const cached = cache ? ((await cache.get(OFD_CACHE_KEY, 'json')) as GtinIndex | null) : null;
+  if (cached && typeof cached.codes === 'object') return cached;
+
+  const response = await fetchFn(OFD_GTIN_INDEX_URL);
+  if (!response.ok) {
+    throw new Error('The Open Filament Database is unavailable right now.');
+  }
+  const index = (await response.json()) as GtinIndex;
+  if (!index || typeof index.codes !== 'object') {
+    throw new Error('The Open Filament Database returned an unexpected index.');
+  }
+  await cache?.put(OFD_CACHE_KEY, JSON.stringify(index), {
+    expirationTtl: OFD_CACHE_TTL_SECONDS,
+  });
+  return index;
+}
 
 async function readJsonBody(request: Request): Promise<unknown> {
   try {
@@ -313,7 +389,117 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
     return c.json({ deletedId: deleted.id });
   });
 
-  // ---- Printers CRUD ----
+  app.post('/api/filaments/:id/confirm-location', async (c) => {
+    const store = new D1InventoryStore(c.env.DB);
+    const confirmed = await store.confirmFilamentLocation(
+      c.req.param('id'),
+      new Date().toISOString()
+    );
+    if (!confirmed) return c.json({ error: 'Filament not found' }, 404);
+    return c.json({ filament: confirmed });
+  });
+
+  // ---- Locations ----
+
+  app.get('/api/locations', async (c) => {
+    const store = new D1InventoryStore(c.env.DB);
+    return c.json({ locations: await store.listLocations() });
+  });
+
+  app.post('/api/locations', async (c) => {
+    const store = new D1InventoryStore(c.env.DB);
+    const parsed = locationCreateSchema.safeParse(await readJsonBody(c.req.raw));
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message || 'Invalid location' }, 400);
+    }
+    try {
+      const location = await store.createLocation({
+        name: parsed.data.name,
+        parentId: parsed.data.parentId ?? null,
+      });
+      return c.json({ location }, 201);
+    } catch (err) {
+      if (err instanceof LocationError) return c.json({ error: err.message }, 400);
+      throw err;
+    }
+  });
+
+  app.patch('/api/locations/:id', async (c) => {
+    const store = new D1InventoryStore(c.env.DB);
+    const parsed = locationRenameSchema.safeParse(await readJsonBody(c.req.raw));
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message || 'Invalid location' }, 400);
+    }
+    try {
+      const location = await store.renameLocation(c.req.param('id'), parsed.data.name);
+      if (!location) return c.json({ error: 'Location not found' }, 404);
+      return c.json({ location });
+    } catch (err) {
+      if (err instanceof LocationError) return c.json({ error: err.message }, 400);
+      throw err;
+    }
+  });
+
+  app.delete('/api/locations/:id', async (c) => {
+    const store = new D1InventoryStore(c.env.DB);
+    const deleted = await store.deleteLocation(c.req.param('id'));
+    if (!deleted) return c.json({ error: 'Location not found' }, 404);
+    return c.json({ deletedId: c.req.param('id') });
+  });
+
+  // ---- Open Filament Database (opt-in, cached one day) ----
+
+  app.post('/api/filaments/lookup-barcode', async (c) => {
+    const parsed = barcodeLookupSchema.safeParse(await readJsonBody(c.req.raw));
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message || 'Invalid barcode' }, 400);
+    }
+    if (!normalizeGtin(parsed.data.code)) {
+      return c.json({ error: 'A barcode needs 8 to 14 digits.' }, 400);
+    }
+    try {
+      const index = await loadGtinIndex(fetchFn, c.env.CACHE);
+      const matches = lookupGtin(index, parsed.data.code);
+      return c.json({
+        matches,
+        indexVersion: index.version ?? null,
+      });
+    } catch (err) {
+      return c.json(
+        { error: err instanceof Error ? err.message : 'Barcode lookup failed.' },
+        502
+      );
+    }
+  });
+
+  // ---- Column-mapped list import ----
+
+  app.post('/api/filaments/import/preview', async (c) => {
+    const parsed = importPreviewSchema.safeParse(await readJsonBody(c.req.raw));
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message || 'Invalid import' }, 400);
+    }
+    const drafts = mapImportRows(
+      { headers: parsed.data.headers, rows: parsed.data.rows },
+      parsed.data.columnMap as ImportColumnMap
+    );
+    return c.json({ drafts });
+  });
+
+  app.post('/api/filaments/import', async (c) => {
+    const store = new D1InventoryStore(c.env.DB);
+    const parsed = importCommitSchema.safeParse(await readJsonBody(c.req.raw));
+    if (!parsed.success) {
+      return c.json({ error: parsed.error.issues[0]?.message || 'Invalid import' }, 400);
+    }
+    const created = [];
+    for (const row of parsed.data.rows) {
+      created.push(await store.createFilament({ ...row, source: 'manual' }));
+    }
+    return c.json({ created: created.length, filaments: created }, 201);
+  });
+
+    // ---- Printers CRUD ----
 
   app.get('/api/printers', async (c) => {
     const store = new D1InventoryStore(c.env.DB);
@@ -469,7 +655,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   });
 
   app.onError((err, c) => {
-    if (err instanceof PhotoValidationError) {
+    if (err instanceof PhotoValidationError || err instanceof LocationError) {
       return c.json({ error: err.message }, 400);
     }
     console.error(

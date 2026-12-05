@@ -1,4 +1,15 @@
 import {
+  DEFAULT_LOCATION_ROOT,
+  locationDepth,
+  locationPathFor,
+  MAX_LOCATION_LEVELS,
+  MIN_LOCATION_LEVELS,
+  type StorageLocation,
+  type StorageLocationInput,
+} from '../shared/locations';
+
+export class LocationError extends Error {}
+import {
   type Filament,
   type FilamentInput,
   type FilamentMaterial,
@@ -19,7 +30,7 @@ import {
   todayIsoDate,
 } from './maintenance';
 
-export const DEFAULT_FILAMENT_LOCATION = 'Workshop / Shelf 1 / Bin 1';
+export const DEFAULT_FILAMENT_LOCATION = `${DEFAULT_LOCATION_ROOT} / Shelf 1 / Bin 1`;
 
 interface FilamentRow {
   id: string;
@@ -33,6 +44,8 @@ interface FilamentRow {
   remaining_weight_g: number;
   quantity: number;
   location: string;
+  location_id: string | null;
+  location_confirmed_at: string | null;
   printer_id: string | null;
   photo_url: string | null;
   notes: string;
@@ -40,6 +53,14 @@ interface FilamentRow {
   sourced_json: string | null;
   created_at: string;
   updated_at: string;
+}
+
+interface LocationRow {
+  id: string;
+  parent_id: string | null;
+  name: string;
+  position: number;
+  created_at: string;
 }
 
 interface PrinterRow {
@@ -113,6 +134,8 @@ export class D1InventoryStore {
       remainingWeightG: row.remaining_weight_g,
       quantity: row.quantity,
       location: row.location,
+      locationId: row.location_id,
+      locationConfirmedAt: row.location_confirmed_at,
       printerId: row.printer_id,
       photoUrl: row.photo_url,
       notes: row.notes,
@@ -235,8 +258,11 @@ export class D1InventoryStore {
     );
     const quantity = Math.max(1, Math.round(input.quantity ?? 1));
     const diameterMm = Number((input.diameterMm ?? 1.75).toFixed(2));
-    const location = input.location?.trim() || DEFAULT_FILAMENT_LOCATION;
     const printerId = input.printerId || null;
+    const resolved = await this.resolveFilamentLocation(input.location, input.locationId, printerId);
+    const location = resolved.location;
+    const locationId = resolved.locationId;
+    const locationConfirmedAt = new Date().toISOString();
     const source: FilamentSource = input.source ?? 'manual';
     const sourcedJson = input.sourced ? JSON.stringify(input.sourced) : null;
 
@@ -245,9 +271,9 @@ export class D1InventoryStore {
         `INSERT INTO filaments (
           id, brand, color_name, color_hex, color_family, material,
           diameter_mm, fresh_weight_g, remaining_weight_g, quantity,
-          location, printer_id, photo_url, notes, source, sourced_json,
+          location, location_id, location_confirmed_at, printer_id, photo_url, notes, source, sourced_json,
           created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .bind(
         id,
@@ -261,6 +287,8 @@ export class D1InventoryStore {
         remainingWeightG,
         quantity,
         location,
+        locationId,
+        locationConfirmedAt,
         printerId,
         input.photoUrl ?? null,
         input.notes?.trim() ?? '',
@@ -302,11 +330,16 @@ export class D1InventoryStore {
         : existing.remainingWeightG;
     const quantity =
       patch.quantity !== undefined ? Math.max(1, Math.round(patch.quantity)) : existing.quantity;
-    const location =
-      patch.location !== undefined
-        ? patch.location.trim() || DEFAULT_FILAMENT_LOCATION
-        : existing.location;
     const printerId = patch.printerId !== undefined ? patch.printerId : existing.printerId;
+    const locationSupplied = patch.location !== undefined || patch.locationId !== undefined;
+    const resolved = locationSupplied || printerId !== existing.printerId
+      ? await this.resolveFilamentLocation(patch.location, patch.locationId, printerId)
+      : { location: existing.location, locationId: existing.locationId };
+    const location = resolved.location;
+    const locationId = resolved.locationId;
+    const locationChanged = location !== existing.location || locationId !== existing.locationId ||
+      printerId !== existing.printerId;
+    const locationConfirmedAt = locationChanged ? new Date().toISOString() : existing.locationConfirmedAt;
     const photoUrl = patch.photoUrl !== undefined ? patch.photoUrl : existing.photoUrl;
     const notes = patch.notes !== undefined ? patch.notes.trim() : existing.notes;
     // Preserve sourced metadata — user edits never overwrite sourced_json
@@ -317,7 +350,7 @@ export class D1InventoryStore {
         `UPDATE filaments SET
           brand = ?, color_name = ?, color_hex = ?, color_family = ?, material = ?,
           diameter_mm = ?, fresh_weight_g = ?, remaining_weight_g = ?, quantity = ?,
-          location = ?, printer_id = ?, photo_url = ?, notes = ?, sourced_json = ?,
+          location = ?, location_id = ?, location_confirmed_at = ?, printer_id = ?, photo_url = ?, notes = ?, sourced_json = ?,
           updated_at = ?
         WHERE id = ?`
       )
@@ -332,6 +365,8 @@ export class D1InventoryStore {
         remainingWeightG,
         quantity,
         location,
+        locationId,
+        locationConfirmedAt,
         printerId,
         photoUrl,
         notes,
@@ -349,6 +384,169 @@ export class D1InventoryStore {
     if (!existing) return null;
     await this.db.prepare('DELETE FROM filaments WHERE id = ?').bind(id).run();
     return existing;
+  }
+
+  private async resolveFilamentLocation(
+    location: string | undefined,
+    locationId: string | null | undefined,
+    printerId: string | null
+  ): Promise<{ location: string; locationId: string | null }> {
+    if (printerId) {
+      const printer = await this.getPrinterById(printerId);
+      return { location: printer?.name ?? (location?.trim() || DEFAULT_FILAMENT_LOCATION), locationId: null };
+    }
+    if (locationId) {
+      const locations = await this.readLocations();
+      const path = locationPathFor(locations, locationId);
+      if (!path) throw new LocationError('That storage location no longer exists.');
+      const depth = locationDepth(locations, locationId);
+      if (depth < MIN_LOCATION_LEVELS) {
+        throw new LocationError('A spool needs a location at least 2 levels deep.');
+      }
+      return { location: path, locationId };
+    }
+    const typed = location?.trim() || DEFAULT_FILAMENT_LOCATION;
+    if (typed.split('/').filter((name) => name.trim()).length > MAX_LOCATION_LEVELS) {
+      throw new LocationError('A location can be at most 6 levels deep.');
+    }
+    const ensured = await this.ensureLocationPath(typed);
+    if (!ensured) return { location: typed, locationId: null };
+    return { location: ensured.path, locationId: ensured.id };
+  }
+
+  async confirmFilamentLocation(id: string, confirmedAt: string): Promise<Filament | null> {
+    const existing = await this.getFilamentById(id);
+    if (!existing) return null;
+    await this.db
+      .prepare('UPDATE filaments SET location_confirmed_at = ?, updated_at = ? WHERE id = ?')
+      .bind(confirmedAt, new Date().toISOString(), id)
+      .run();
+    return this.getFilamentById(id);
+  }
+
+  // ---- Locations ----
+
+  async listLocations(): Promise<StorageLocation[]> {
+    await this.backfillLocationsFromFilaments();
+    return this.readLocations();
+  }
+
+  private async readLocations(): Promise<StorageLocation[]> {
+    const { results } = await this.db
+      .prepare('SELECT * FROM locations ORDER BY position ASC, name ASC')
+      .all<LocationRow>();
+    return results.map((row) => this.mapLocationRow(row));
+  }
+
+  private async backfillLocationsFromFilaments(): Promise<void> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT id, location, printer_id FROM filaments
+         WHERE location_id IS NULL AND printer_id IS NULL AND TRIM(location) != ''`
+      )
+      .all<{ id: string; location: string; printer_id: string | null }>();
+    for (const row of results) {
+      const ensured = await this.ensureLocationPath(row.location);
+      if (!ensured) continue;
+      await this.db
+        .prepare(
+          `UPDATE filaments SET location = ?, location_id = ?
+           WHERE id = ? AND location_id IS NULL AND printer_id IS NULL AND location = ?`
+        )
+        .bind(ensured.path, ensured.id, row.id, row.location)
+        .run();
+    }
+  }
+
+  private mapLocationRow(row: LocationRow): StorageLocation {
+    return {
+      id: row.id,
+      parentId: row.parent_id,
+      name: row.name,
+      position: row.position,
+      createdAt: row.created_at,
+    };
+  }
+
+  async createLocation(input: StorageLocationInput): Promise<StorageLocation> {
+    const locations = await this.readLocations();
+    const parentId = input.parentId ?? null;
+    if (parentId && !locations.some((location) => location.id === parentId)) {
+      throw new LocationError('Parent location does not exist.');
+    }
+    const depth = locationDepth(locations, parentId) + 1;
+    if (depth > MAX_LOCATION_LEVELS) {
+      throw new LocationError('A location can be at most 6 levels deep.');
+    }
+    const name = input.name.trim();
+    if (!name) throw new LocationError('A location needs a name.');
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    const position =
+      input.position ??
+      locations.filter((location) => location.parentId === parentId).length;
+    await this.db
+      .prepare(
+        'INSERT INTO locations (id, parent_id, name, position, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(id, parentId, name, position, now)
+      .run();
+    return { id, parentId, name, position, createdAt: now };
+  }
+
+  async renameLocation(id: string, name: string): Promise<StorageLocation | null> {
+    const trimmed = name.trim();
+    if (!trimmed) throw new LocationError('A location needs a name.');
+    const locations = await this.readLocations();
+    if (!locations.some((location) => location.id === id)) return null;
+    await this.db.prepare('UPDATE locations SET name = ? WHERE id = ?').bind(trimmed, id).run();
+    await this.rewriteFilamentLocationPaths();
+    const updated = (await this.readLocations()).find((location) => location.id === id);
+    return updated ?? null;
+  }
+
+  async deleteLocation(id: string): Promise<boolean> {
+    const locations = await this.readLocations();
+    if (!locations.some((location) => location.id === id)) return false;
+    await this.db.prepare('DELETE FROM locations WHERE id = ?').bind(id).run();
+    await this.rewriteFilamentLocationPaths();
+    return true;
+  }
+
+  async ensureLocationPath(path: string): Promise<{ id: string; path: string } | null> {
+    const typed = path.split('/').map((part) => part.trim()).filter(Boolean);
+    const names = typed.length === 1 ? [DEFAULT_LOCATION_ROOT, ...typed] : typed;
+    if (names.length < MIN_LOCATION_LEVELS) return null;
+    let parentId: string | null = null;
+    for (const name of names.slice(0, MAX_LOCATION_LEVELS)) {
+      const locations = await this.readLocations();
+      const existing = locations.find(
+        (location) =>
+          location.parentId === parentId && location.name.toLowerCase() === name.toLowerCase()
+      );
+      if (existing) {
+        parentId = existing.id;
+        continue;
+      }
+      const created = await this.createLocation({ name, parentId });
+      parentId = created.id;
+    }
+    const full = locationPathFor(await this.readLocations(), parentId);
+    return parentId && full ? { id: parentId, path: full } : null;
+  }
+
+  private async rewriteFilamentLocationPaths(): Promise<void> {
+    const locations = await this.readLocations();
+    const { results } = await this.db
+      .prepare('SELECT id, location_id FROM filaments WHERE location_id IS NOT NULL')
+      .all<{ id: string; location_id: string }>();
+    for (const row of results) {
+      const path = locationPathFor(locations, row.location_id);
+      await this.db
+        .prepare('UPDATE filaments SET location = ?, location_id = ? WHERE id = ?')
+        .bind(path ?? DEFAULT_FILAMENT_LOCATION, path ? row.location_id : null, row.id)
+        .run();
+    }
   }
 
   // ---- Printers ----

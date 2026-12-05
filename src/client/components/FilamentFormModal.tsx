@@ -20,6 +20,13 @@ import {
   type VisionAnalysisResult,
 } from '../../shared/types';
 import { findNearestFilamentColor, normalizeHexColor } from '../../shared/colors';
+import {
+  buildLocationTree,
+  flattenLocationTree,
+  MIN_LOCATION_LEVELS,
+  type StorageLocation,
+} from '../../shared/locations';
+import type { BarcodeMatch } from '../../shared/barcode';
 import { api } from '../lib/api';
 
 const POPULAR_BRANDS = [
@@ -44,7 +51,9 @@ interface FilamentFormModalProps {
   open: boolean;
   editingFilament: Filament | null;
   captureDraft: FilamentDraftFromCapture | null;
+  barcodeMatch: BarcodeMatch | null;
   printers: PrinterWithDetails[];
+  locations: StorageLocation[];
   onClose: () => void;
   onRetakePhoto: () => void;
   onSaved: (filament: Filament, isEdit: boolean) => void;
@@ -54,7 +63,9 @@ export function FilamentFormModal({
   open,
   editingFilament,
   captureDraft,
+  barcodeMatch,
   printers,
+  locations,
   onClose,
   onRetakePhoto,
   onSaved,
@@ -68,7 +79,8 @@ export function FilamentFormModal({
   const [quantity, setQuantity] = useState(1);
   const [diameterMm, setDiameterMm] = useState(1.75);
   const [locationMode, setLocationMode] = useState<'storage' | 'printer'>('storage');
-  const [location, setLocation] = useState('Workshop / Shelf 1 / Bin 1');
+  const [location, setLocation] = useState('');
+  const [locationId, setLocationId] = useState<string>('');
   const [printerId, setPrinterId] = useState<string>('');
   const [confirmOccupiedPrinter, setConfirmOccupiedPrinter] = useState(false);
   const [notes, setNotes] = useState('');
@@ -100,6 +112,7 @@ export function FilamentFormModal({
       setDiameterMm(editingFilament.diameterMm);
       setLocationMode(editingFilament.printerId ? 'printer' : 'storage');
       setLocation(editingFilament.location);
+      setLocationId(editingFilament.locationId || '');
       setPrinterId(editingFilament.printerId || '');
       setNotes(editingFilament.notes);
       setExistingPhotoUrl(editingFilament.photoUrl);
@@ -121,7 +134,8 @@ export function FilamentFormModal({
       setQuantity(1);
       setDiameterMm(d.diameterMm ?? 1.75);
       setLocationMode('storage');
-      setLocation('Workshop / Shelf 1 / Bin 1');
+      setLocation('');
+      setLocationId('');
       setPrinterId('');
       setNotes(d.notes || '');
       setExistingPhotoUrl(null);
@@ -153,7 +167,46 @@ export function FilamentFormModal({
                 'Dominant color extracted locally. Enter brand and confirm details below.',
             }
       );
-    } else {
+    } else if (barcodeMatch) {
+      const weight = barcodeMatch.weightGrams ?? 1000;
+      setBrand(barcodeMatch.brand);
+      setColorName(barcodeMatch.colorName);
+      setColorHex('#6B7280');
+      setMaterial(
+        FILAMENT_MATERIALS.includes(barcodeMatch.material as FilamentMaterial)
+          ? (barcodeMatch.material as FilamentMaterial)
+          : 'PLA'
+      );
+      setFreshWeightG(weight);
+      setRemainingWeightG(weight);
+      setQuantity(1);
+      setDiameterMm(barcodeMatch.diameterMm ?? 1.75);
+      setLocationMode('storage');
+      setLocation('');
+      setLocationId('');
+      setPrinterId('');
+      setNotes('');
+      setExistingPhotoUrl(null);
+      setPendingPhotoDataUrl(null);
+      setSource('manual');
+      setSourced({
+        provider: 'manual',
+        detectedAt: new Date().toISOString(),
+        brand: barcodeMatch.brand,
+        colorName: barcodeMatch.colorName,
+        material: FILAMENT_MATERIALS.includes(barcodeMatch.material as FilamentMaterial)
+          ? (barcodeMatch.material as FilamentMaterial)
+          : null,
+        weightGrams: barcodeMatch.weightGrams,
+        diameterMm: barcodeMatch.diameterMm,
+        notes: `Open Filament Database GTIN ${barcodeMatch.gtin}`,
+      });
+      setNotice(null);
+      setDetectionBanner({
+        kind: 'ai',
+        text: `Filled from the Open Filament Database (GTIN ${barcodeMatch.gtin}). Confirm the color and location.`,
+      });
+      } else {
       setBrand('');
       setColorName('Signal Orange');
       setColorHex('#EA580C');
@@ -163,7 +216,8 @@ export function FilamentFormModal({
       setQuantity(1);
       setDiameterMm(1.75);
       setLocationMode('storage');
-      setLocation('Workshop / Shelf 1 / Bin 1');
+      setLocation('');
+      setLocationId('');
       setPrinterId('');
       setNotes('');
       setExistingPhotoUrl(null);
@@ -173,7 +227,7 @@ export function FilamentFormModal({
       setNotice(null);
       setDetectionBanner(null);
     }
-  }, [open, editingFilament, captureDraft]);
+  }, [open, editingFilament, captureDraft, barcodeMatch]);
 
   if (!open) return null;
 
@@ -224,10 +278,16 @@ export function FilamentFormModal({
         finalPhotoUrl = uploaded.photoUrl;
       }
 
+      const storageLocations = flattenLocationTree(buildLocationTree(locations));
+        const chosen = storageLocations.find((node) => node.id === locationId) ?? null;
+        if (locationMode === 'storage' && chosen && chosen.depth < MIN_LOCATION_LEVELS) {
+          setError('Pick a location at least two levels deep, like a shelf inside a room.');
+          return;
+        }
       const resolvedLocation =
         locationMode === 'printer' && selectedPrinter
           ? selectedPrinter.name
-          : location.trim() || 'Workshop / Shelf 1 / Bin 1';
+          : chosen?.path || (!editingFilament?.locationId && !editingFilament?.printerId ? location.trim() : '') || undefined;
 
       const payload: FilamentInput = {
         brand: brand.trim(),
@@ -239,6 +299,7 @@ export function FilamentFormModal({
         remainingWeightG,
         quantity,
         location: resolvedLocation,
+        locationId: locationMode === 'storage' && chosen ? chosen.id : null,
         printerId: locationMode === 'printer' && selectedPrinter ? selectedPrinter.id : null,
         photoUrl: finalPhotoUrl,
         notes: notes.trim(),
@@ -616,13 +677,7 @@ export function FilamentFormModal({
               </div>
 
               {locationMode === 'storage' ? (
-                <input
-                  type="text"
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Workshop / Shelf 1 / Bin 1"
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
-                />
+                <LocationPicker locations={locations} locationId={locationId} onChange={setLocationId} />
               ) : (
                 <div className="space-y-2">
                   <select
@@ -711,5 +766,40 @@ export function FilamentFormModal({
         </form>
       </div>
     </div>
+  );
+}
+
+function LocationPicker({
+  locations,
+  locationId,
+  onChange,
+}: {
+  locations: StorageLocation[];
+  locationId: string;
+  onChange: (id: string) => void;
+}) {
+  const options = flattenLocationTree(buildLocationTree(locations)).filter(
+    (node) => node.depth >= MIN_LOCATION_LEVELS
+  );
+  if (options.length === 0) {
+    return (
+      <p className="rounded-xl bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-500">
+        New spools use Workshop / Shelf 1 / Bin 1. Add alternatives under Locations.
+      </p>
+    );
+  }
+  return (
+    <select
+      value={locationId}
+      onChange={(e) => onChange(e.target.value)}
+      className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500"
+    >
+      <option value="">Use default location</option>
+      {options.map((node) => (
+        <option key={node.id} value={node.id}>
+          {node.path}
+        </option>
+      ))}
+    </select>
   );
 }

@@ -1,4 +1,8 @@
 export interface VisionSecretVars {
+  CACHE?: {
+    get(key: string, type: 'json'): Promise<unknown>;
+    put(key: string, value: string, options?: { expirationTtl?: number }): Promise<unknown>;
+  };
   VISION_PROVIDER?: string;
   OPENAI_API_KEY?: string;
   OPENAI_BASE_URL?: string;

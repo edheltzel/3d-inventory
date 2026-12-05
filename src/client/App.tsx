@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  Barcode,
   Camera,
   CheckCircle2,
   Disc3,
+  FileSpreadsheet,
   Plus,
   Printer,
   Sparkles,
 } from 'lucide-react';
+import type { BarcodeMatch } from '../shared/barcode';
+import { locationNeedsConfirm, type StorageLocation } from '../shared/locations';
 import type { ConfigStatus, Filament, PrinterWithDetails } from '../shared/types';
 import { api } from './lib/api';
 import {
@@ -18,6 +22,9 @@ import {
   type FilamentDraftFromCapture,
 } from './components/FilamentFormModal';
 import { FilamentList } from './components/FilamentList';
+import { BarcodeScanModal } from './components/BarcodeScanModal';
+import { ImportListModal } from './components/ImportListModal';
+import { LocationManager } from './components/LocationManager';
 import { PrinterFormModal } from './components/PrinterFormModal';
 import { PrinterList } from './components/PrinterList';
 import { SpoolQrModal } from './components/SpoolQrModal';
@@ -28,6 +35,10 @@ export function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('filaments');
   const [filaments, setFilaments] = useState<Filament[]>([]);
   const [printers, setPrinters] = useState<PrinterWithDetails[]>([]);
+  const [locations, setLocations] = useState<StorageLocation[]>([]);
+  const [barcodeOpen, setBarcodeOpen] = useState(false);
+  const [barcodeMatch, setBarcodeMatch] = useState<BarcodeMatch | null>(null);
+  const [importOpen, setImportOpen] = useState(false);
   const [configStatus, setConfigStatus] = useState<ConfigStatus>({
     visionConfigured: false,
     visionProvider: 'fallback',
@@ -66,6 +77,7 @@ export function App() {
 
   const loadAllData = useCallback(async () => {
     try {
+      const lList = await api.listLocations();
       const [fList, pList, status] = await Promise.all([
         api.listFilaments(),
         api.listPrinters(),
@@ -73,6 +85,7 @@ export function App() {
       ]);
       setFilaments(fList);
       setPrinters(pList);
+      setLocations(lList);
       setConfigStatus(status);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to load inventory');
@@ -124,7 +137,17 @@ export function App() {
     }
   };
 
-  const handleDeleteFilament = async (filament: Filament) => {
+  const handleConfirmLocation = async (filament: Filament) => {
+    try {
+      const confirmed = await api.confirmFilamentLocation(filament.id);
+      setFilaments((current) => current.map((item) => item.id === confirmed.id ? confirmed : item));
+      showToast(`${confirmed.brand} ${confirmed.colorName} is still at ${confirmed.location}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not confirm that location');
+    }
+  };
+
+    const handleDeleteFilament = async (filament: Filament) => {
     if (!window.confirm(`Delete ${filament.brand} ${filament.colorName} (${filament.material})?`)) {
       return;
     }
@@ -246,6 +269,22 @@ export function App() {
                 </button>
                 <button
                   type="button"
+                  onClick={() => setBarcodeOpen(true)}
+                  className="hidden items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 sm:inline-flex"
+                >
+                  <Barcode className="h-4 w-4" />
+                  Barcode
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setImportOpen(true)}
+                  className="hidden items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 sm:inline-flex"
+                >
+                  <FileSpreadsheet className="h-4 w-4" />
+                  Import
+                </button>
+                <button
+                  type="button"
                   onClick={() => setCameraMode('filament')}
                   className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-orange-700 sm:text-sm"
                 >
@@ -278,6 +317,13 @@ export function App() {
             filaments={filaments}
             printers={printers}
             loading={loading}
+            locationManager={
+              <LocationManager locations={locations} onChanged={() => void loadAllData()} onToast={showToast} />
+            }
+            staleLocationIds={
+              new Set(filaments.filter((f) => locationNeedsConfirm(f.locationConfirmedAt)).map((f) => f.id))
+            }
+            onConfirmLocation={(filament) => void handleConfirmLocation(filament)}
             onScanNew={() => setCameraMode('filament')}
             onAddManual={() => {
               setEditingFilament(null);
@@ -321,7 +367,25 @@ export function App() {
         aria-label="Mobile navigation"
         className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md md:hidden"
       >
-        <div className="mx-auto grid max-w-md grid-cols-3 items-center px-3 pt-2">
+        <div className="mx-auto flex max-w-md items-center justify-center gap-2 px-3 pt-2">
+          <button
+            type="button"
+            onClick={() => setBarcodeOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-zinc-700"
+          >
+            <Barcode className="h-3.5 w-3.5" />
+            Barcode
+          </button>
+          <button
+            type="button"
+            onClick={() => setImportOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-zinc-700"
+          >
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            Import a list
+          </button>
+        </div>
+        <div className="mx-auto grid max-w-md grid-cols-3 items-center px-3 pt-1">
           <button
             type="button"
             onClick={() => setActiveTab('filaments')}
@@ -367,11 +431,14 @@ export function App() {
         open={filamentFormOpen}
         editingFilament={editingFilament}
         captureDraft={captureDraft}
+        barcodeMatch={barcodeMatch}
         printers={printers}
-        onClose={() => {
+          locations={locations}
+          onClose={() => {
           setFilamentFormOpen(false);
-          setEditingFilament(null);
+            setEditingFilament(null);
           setCaptureDraft(null);
+          setBarcodeMatch(null);
         }}
         onRetakePhoto={() => {
           setFilamentFormOpen(false);
@@ -381,6 +448,7 @@ export function App() {
           setFilamentFormOpen(false);
           setEditingFilament(null);
           setCaptureDraft(null);
+          setBarcodeMatch(null);
           void loadAllData();
           showToast(
             isEdit
@@ -427,6 +495,35 @@ export function App() {
           setEditingFilament(null);
           setCaptureDraft(null);
           setFilamentFormOpen(true);
+        }}
+      />
+
+      <BarcodeScanModal
+        open={barcodeOpen}
+        onClose={() => setBarcodeOpen(false)}
+        onManual={() => {
+          setBarcodeOpen(false);
+          setEditingFilament(null);
+          setCaptureDraft(null);
+          setBarcodeMatch(null);
+          setFilamentFormOpen(true);
+        }}
+        onMatch={(match) => {
+          setBarcodeOpen(false);
+          setEditingFilament(null);
+          setCaptureDraft(null);
+          setBarcodeMatch(match);
+          setFilamentFormOpen(true);
+        }}
+      />
+
+      <ImportListModal
+        open={importOpen}
+        onClose={() => setImportOpen(false)}
+        onImported={(count) => {
+          setImportOpen(false);
+          void loadAllData();
+          showToast(`Imported ${count} ${count === 1 ? 'spool' : 'spools'}`);
         }}
       />
 
