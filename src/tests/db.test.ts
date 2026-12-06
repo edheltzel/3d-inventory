@@ -176,15 +176,10 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
     expect(typed.location).toBe('Loft / Rack 2');
     expect(typed.locationId).toBeTruthy();
 
-    await expect(
-      store.createFilament({
-        brand: 'eSUN',
-        colorName: 'White',
-        colorHex: '#F8FAFC',
-        material: 'PLA',
-        locationId: room.id,
-      })
-    ).rejects.toThrow(/2 levels/);
+    const movedToRoom = await store.updateFilament(spool.id, { locationId: room.id });
+    expect(movedToRoom).toMatchObject({ locationId: room.id, location: 'Garage' });
+    const movedByName = await store.updateFilament(spool.id, { location: 'Garage' });
+    expect(movedByName).toMatchObject({ locationId: room.id, location: 'Garage' });
   });
 
 

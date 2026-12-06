@@ -1,8 +1,7 @@
-export const MIN_LOCATION_LEVELS = 2;
 export const MAX_LOCATION_LEVELS = 6;
 export const LOCATION_SEPARATOR = ' / ';
 export const LOCATION_VALIDITY_DAYS = 30;
-export const DEFAULT_LOCATION_ROOT = 'Workshop';
+export const DEFAULT_FILAMENT_LOCATION = 'Workshop / Shelf 1 / Bin 1';
 
 export interface StorageLocation {
   id: string;

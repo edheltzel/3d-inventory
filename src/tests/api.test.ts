@@ -227,6 +227,25 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
   });
 
 
+  it('protects a location tree containing spools and removes it once empty', async () => {
+    const request = (path: string, method: string, body?: unknown) => app.request(path, {
+      method, headers: { 'Content-Type': 'application/json' }, body: body === undefined ? undefined : JSON.stringify(body),
+    }, env);
+    const made = await request('/api/filaments', 'POST', {
+      brand: 'Acme', colorName: 'Red', colorHex: '#FF0000', material: 'PLA', location: 'Garage / Rack',
+    });
+    const { filament } = await made.json() as { filament: { id: string; locationId: string } };
+    const { locations } = await (await request('/api/locations', 'GET')).json() as { locations: Array<{ id: string; name: string }> };
+    const garage = locations.find((location) => location.name === 'Garage');
+    expect(garage).toBeDefined();
+    const path = '/api/locations/' + garage?.id;
+    expect((await request(path, 'DELETE')).status).toBe(409);
+    expect(await (await request('/api/filaments', 'GET')).json()).toMatchObject({ filaments: [{ locationId: filament.locationId }] });
+    expect((await request('/api/filaments/' + filament.id, 'PATCH', { location: 'Desk' })).status).toBe(200);
+    expect((await request(path, 'DELETE')).status).toBe(200);
+    expect(await (await request('/api/locations', 'GET')).json()).toMatchObject({ locations: [{ name: 'Desk' }] });
+  });
+
   it('accepts a text-only relocation and honors a selected location ID', async () => {
     const json = (method: string, body: unknown) => ({
       method,
