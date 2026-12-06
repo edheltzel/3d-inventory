@@ -15,7 +15,7 @@ interface LocationManagerProps {
   spools?: Filament[];
 }
 
-const control = 'min-h-11 w-full rounded-lg border border-zinc-300 bg-white px-3 text-sm';
+const control = 'min-h-11 field w-full px-3 text-sm';
 const iconAction = 'grid size-11 shrink-0 place-items-center rounded-lg text-zinc-600 hover:bg-zinc-100 hover:text-zinc-950';
 const treeBranch = 'relative pl-3 before:absolute before:left-0 before:top-0 before:h-full before:w-px before:bg-zinc-300 last:before:h-[26px] after:absolute after:left-0 after:top-[26px] after:h-px after:w-3 after:bg-zinc-300';
 
@@ -104,11 +104,11 @@ export function LocationManager({ locations, onChanged, onToast, onSelect, spool
 
   return (
     <div className={`grid gap-5 ${onSelect ? '' : 'xl:grid-cols-[minmax(0,1fr)_minmax(16rem,21rem)]'}`}>
-      <section className={onSelect ? "min-w-0" : "min-w-0 rounded-xl border border-zinc-200 bg-white p-4"} aria-label="Saved locations">
+      <section className={onSelect ? "min-w-0" : "pane min-w-0 p-4 animate-land sm:p-5"} aria-label="Saved locations">
         <h2 className="mb-2 font-semibold">Saved locations <span className="ml-1 text-sm font-normal text-zinc-600">{locations.length}</span></h2>
         {tree.length ? <ul>{tree.map(renderNode)}</ul> : <p className="py-3 text-sm text-zinc-600">No locations yet. Start with a place like “Desk drawer.”</p>}
       </section>
-      <section className={onSelect ? "min-w-0 border-t border-zinc-200 pt-4" : "min-w-0 self-start rounded-xl border border-zinc-200 bg-white p-4"} aria-label={renaming ? 'Rename location' : 'New location'}>
+      <section className={onSelect ? "min-w-0 border-t border-zinc-200 pt-4" : "pane min-w-0 self-start p-4 animate-land [animation-delay:80ms] sm:p-5"} aria-label={renaming ? 'Rename location' : 'New location'}>
         <h2 className="font-semibold">{renaming ? 'Rename location' : 'New location'}</h2>
         <p className="mb-4 mt-1 text-sm text-zinc-600">{renaming ? renaming.path : 'Use a name you’ll recognize. Put it inside another location only if needed.'}</p>
         <div className="grid gap-3">

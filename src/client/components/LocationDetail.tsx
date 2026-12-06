@@ -35,7 +35,7 @@ export function LocationDetail({ locationId, locations, spools, onAddHere }: Loc
       <a href={routeHref('locations')} className="inline-flex min-h-11 w-fit items-center gap-2 text-sm font-medium text-zinc-700 hover:text-zinc-950">
         <ArrowLeft size={16} aria-hidden="true" /> All locations
       </a>
-      <section aria-labelledby="location-title" className="rounded-xl border border-zinc-200 bg-surface p-4 sm:p-5">
+      <section aria-labelledby="location-title" className="pane p-4 animate-land sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id="location-title" className="flex items-center gap-2 text-lg font-semibold">
@@ -47,7 +47,7 @@ export function LocationDetail({ locationId, locations, spools, onAddHere }: Loc
             <button type="button" onClick={() => setShowQr(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-3 text-sm font-semibold hover:bg-zinc-50">
               <QrCode size={16} aria-hidden="true" /> Label
             </button>
-            <button type="button" onClick={() => onAddHere(node.id)} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-hover">
+            <button type="button" onClick={() => onAddHere(node.id)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-hover">
               <Plus size={16} aria-hidden="true" /> Add spool here
             </button>
           </div>
