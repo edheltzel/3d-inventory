@@ -4,3 +4,13 @@ x 2026-12-05 2026-12-05 Scan a manufacturer spool barcode (UPC, EAN, GTIN) +3d-i
 x 2026-12-05 2026-12-05 Column-mapped list import for spools +3d-inventory
 x 2026-12-05 2026-12-05 One-month location validity nudge +3d-inventory
 x 2026-12-05 2026-12-05 Docs agree: mobile-first, app is built +3d-inventory
+x 2026-12-05 2026-12-05 Open a prefilled spool form from a storage location QR +3d-inventory id:location-qr-intake report:src/client/components/LocationQrModal.tsx
+x 2026-12-05 2026-12-05 Rename storage locations from the location tree +3d-inventory id:location-tree-rename report:src/client/components/LocationManager.tsx
+x 2026-12-06 2026-12-06 Choose when the Open Filament Database index refreshes +3d-inventory id:ofd-refresh-interval report:IMPLEMENTATION.md
+x 2026-12-06 2026-12-06 Make standalone storage locations available to spools +3d-inventory id:standalone-storage report:IMPLEMENTATION.md
+x 2026-12-06 2026-12-06 Redesign workshop navigation and manage locations from the spool editor +3d-inventory id:workshop-dashboard-ux report:docs/workshop-ux-review.md
+x 2026-12-06 2026-12-06 Pilot workshop design tokens and accessible dialogs +3d-inventory id:workshop-foundations note:docs/plans/2026-12-06-workshop-mvp.md
+x 2026-12-06 2026-12-06 Add workshop routes and contextual actions +3d-inventory id:workshop-navigation dep:workshop-foundations note:docs/plans/2026-12-06-workshop-mvp.md
+x 2026-12-06 2026-12-06 Simplify spool intake and improve inventory tracking +3d-inventory id:workshop-inventory-flow dep:workshop-navigation note:docs/plans/2026-12-06-workshop-mvp.md
+x 2026-12-06 2026-12-06 Show location contents and printer filament status +3d-inventory id:workshop-location-printer-flow dep:workshop-inventory-flow note:docs/plans/2026-12-06-workshop-mvp.md
+x 2026-12-06 2026-12-06 Verify workshop MVP with a novice walkthrough +3d-inventory id:workshop-release-review dep:workshop-location-printer-flow note:docs/plans/2026-12-06-workshop-mvp.md

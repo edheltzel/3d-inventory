@@ -21,30 +21,33 @@ A stock list plus generated QR bundles. Each QR carries:
 - color
 - weight
 
-One scan returns those four. **Diameter is excluded from the QR.**
+One scan returns those four. **Diameter is excluded from the QR.** Scanning a spool label in the app's barcode dialog opens that spool.
+
+Each section and spool has its own link (`#/filaments`, `#/filaments/<id>`, `#/locations`, `#/locations/<id>`, `#/printers`), so refresh, Back and bookmarks work. A spool counts as low at 20% or less of its new weight.
 
 ### 2. User-defined locations
 
-- Minimum 2 levels, maximum 6.
+- Standalone locations are valid. Nest them up to six levels when needed.
 - Free-text names.
 - Default template: location / row / bin, with numbered labels.
 - Both views: an accordion tree, and a location QR per location. There is no floor-plan map.
+- Each location has a page with its spool count, the spools inside it and its sublocations, and Add spool here. Scan a location label in the app to open its page. Open its link directly to start a spool with that location selected.
 
 **Printers are locations.** Relocating a spool to a printer does **not** decrement inventory. A second spool on an occupied printer **prompts**. Location validity uses a **fixed one-month** nudge.
 
 ### 3. Open Filament Database is opt-in enrichment
 
-OFD is opt-in. Nothing is fetched until you choose Look up after scanning or entering a barcode, and the GTIN index is cached for one day. There is no cadence picker.
+OFD is opt-in. Nothing is fetched until you choose Look up after scanning or entering a barcode. Set the refresh interval in the barcode dialog: daily (default), weekly, monthly (30 days), or quarterly (90 days). The app remembers the choice in this browser and refreshes the shared index on the next lookup after it expires.
 
 - Hit: auto-fill, and the user can override.
 - Miss: local-only custom filament, never pushed upstream.
 
-New spools default to Workshop / Shelf 1 / Bin 1 unless you pick another storage location or a printer. Storage locations must be at least two levels deep.
+New spools default to Workshop / Shelf 1 / Bin 1 unless you pick another storage location or a printer.
 
 ## Where this lock overrides the spec
 
 - QR contents are the four fields above. Do not encode diameter, even though the spec's scan card and Size model mention diameter.
-- Locations are the 2–6 level model above (accordion tree, location QR same as spool QR). The spec's looser location record (optional parent, optional QR, bin/shelf/drawer kinds) does not apply where it conflicts. The floor-plan default was dropped: the app ships the tree only.
+- Locations are the standalone or nested location model above (accordion tree, location QR same as spool QR). The spec's looser location record (optional parent, optional QR, bin/shelf/drawer kinds) does not apply where it conflicts. The floor-plan default was dropped: the app ships the tree only.
 - OFD is opt-in enrichment plus a local cache. The spec's line that OFD sync is core and not optional does not apply.
 - Printers are locations. Move-to-printer does not decrement inventory. A second spool on an occupied printer prompts. The location-validity nudge is fixed at one month. Printers are not a separate "print farm rack" object type.
 
@@ -82,7 +85,7 @@ Open `http://localhost:5173`. Optional: copy `.dev.vars.example` to `.dev.vars` 
 
  3. **Update `wrangler.jsonc`**:
    - Paste the `database_id` returned by `wrangler d1 create` into `d1_databases[0].database_id` (replacing `REPLACE_WITH_D1_DATABASE_ID`).
-   - Paste the `id` returned by `wrangler kv namespace create` into `kv_namespaces[0].id` (replacing `REPLACE_WITH_KV_NAMESPACE_ID`). The CACHE namespace holds the Open Filament Database GTIN index for one day.
+   - Paste the `id` returned by `wrangler kv namespace create` into `kv_namespaces[0].id` (replacing `REPLACE_WITH_KV_NAMESPACE_ID`). The CACHE namespace holds the shared Open Filament Database GTIN index for up to 90 days.
    - If you chose a different database or bucket name, update `database_name` / `bucket_name` to match, then run `npm run cf-typegen`.
 
 4. **Apply D1 migrations to remote**:
