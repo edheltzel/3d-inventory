@@ -16,6 +16,7 @@ import {
 import type { MaintenanceTask, PrinterWithDetails } from '../../shared/types';
 import { api } from '../lib/api';
 import { formatRelativeDue, formatShortDate, todayLocalIsoDate } from '../lib/format';
+import { useConfirm } from './ui/useConfirm';
 
 const TASK_PRESETS = [
   { title: 'Nozzle change / inspection', category: 'nozzle', intervalDays: 90 },
@@ -33,6 +34,7 @@ interface MaintenancePanelProps {
 }
 
 export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePanelProps) {
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [showTaskForm, setShowTaskForm] = useState(false);
   const [editingTask, setEditingTask] = useState<MaintenanceTask | null>(null);
   const [title, setTitle] = useState('');
@@ -145,7 +147,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
   };
 
   const handleDeleteTask = async (task: MaintenanceTask) => {
-    if (!window.confirm(`Delete maintenance task "${task.title}"?`)) return;
+    if (!(await confirm('Delete this maintenance task?', `“${task.title}” and its history will be removed.`))) return;
     try {
       await api.deleteMaintenanceTask(task.id);
       onToast(`Deleted "${task.title}"`);
@@ -159,7 +161,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
     const label = formatRelativeDue(task.daysUntilDue, task.status);
     if (task.urgency === 'overdue') {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-[11px] font-semibold text-red-700">
+        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 text-2xs font-semibold text-red-700">
           <AlertCircle className="h-3 w-3" />
           Overdue · {label}
         </span>
@@ -167,7 +169,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
     }
     if (task.urgency === 'due_soon') {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-2xs font-semibold text-amber-800">
           <Clock className="h-3 w-3" />
           Due Soon · {label}
         </span>
@@ -175,14 +177,14 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
     }
     if (task.urgency === 'completed') {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[11px] font-semibold text-emerald-700">
+        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-2xs font-semibold text-emerald-700">
           <CheckCircle2 className="h-3 w-3" />
           Completed
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-[11px] font-medium text-zinc-600">
+      <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-2xs font-medium text-zinc-600">
         <Calendar className="h-3 w-3" />
         {label}
       </span>
@@ -216,7 +218,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
           <button
             type="button"
             onClick={openAddTask}
-            className="inline-flex items-center gap-1 rounded-lg bg-orange-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-orange-700"
+            className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Task
@@ -234,7 +236,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
       {showTaskForm && (
         <form
           onSubmit={handleSaveTask}
-          className="mb-3 space-y-3 rounded-2xl border border-orange-200 bg-white p-3.5 shadow-xs"
+          className="mb-3 space-y-3 rounded-2xl border border-accent/30 bg-white p-3.5 shadow-xs"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-zinc-900">
@@ -260,7 +262,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                   key={preset.title}
                   type="button"
                   onClick={() => applyPreset(preset)}
-                  className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-[11px] font-medium text-zinc-700 hover:border-orange-300 hover:bg-orange-50 hover:text-orange-800"
+                  className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-2xs font-medium text-zinc-700 hover:border-accent/60 hover:bg-accent-soft/60 hover:text-accent-strong"
                 >
                   {preset.title} ({preset.intervalDays}d)
                 </button>
@@ -269,7 +271,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
           )}
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-zinc-700">
+            <label className="mb-1 block text-2xs font-semibold text-zinc-700">
               Task Title *
             </label>
             <input
@@ -278,13 +280,13 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Swap 0.4mm nozzle, lubricate Z lead screw..."
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-orange-500"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
             />
           </div>
 
           <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-zinc-700">
+              <label className="mb-1 block text-2xs font-semibold text-zinc-700">
                 Due Date *
               </label>
               <input
@@ -292,12 +294,12 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                 required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-orange-500"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-[11px] font-semibold text-zinc-700">
+              <label className="mb-1 block text-2xs font-semibold text-zinc-700">
                 Schedule Type
               </label>
               <div className="grid grid-cols-2 rounded-xl border border-zinc-300 bg-zinc-50 p-0.5 text-xs font-medium">
@@ -324,7 +326,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
 
             {isRecurring && (
               <div>
-                <label className="mb-1 block text-[11px] font-semibold text-zinc-700">
+                <label className="mb-1 block text-2xs font-semibold text-zinc-700">
                   Repeat Every (days)
                 </label>
                 <input
@@ -333,14 +335,14 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                   max={3650}
                   value={intervalDays}
                   onChange={(e) => setIntervalDays(Math.max(1, Number(e.target.value)))}
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-orange-500"
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
                 />
               </div>
             )}
           </div>
 
           <div>
-            <label className="mb-1 block text-[11px] font-semibold text-zinc-700">
+            <label className="mb-1 block text-2xs font-semibold text-zinc-700">
               Checklist / Notes
             </label>
             <input
@@ -348,7 +350,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Tools, torque specs, lube type..."
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-orange-500"
+              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
             />
           </div>
 
@@ -394,7 +396,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
               <X className="h-4 w-4" />
             </button>
           </div>
-          <p className="text-[11px] text-emerald-800">
+          <p className="text-2xs text-emerald-800">
             {completingTask.intervalDays
               ? `This will log a completion record and advance the next due date by ${completingTask.intervalDays} days.`
               : 'This one-off task will be marked completed and logged in maintenance history.'}
@@ -434,7 +436,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
       {printer.tasks.length === 0 ? (
         <div className="rounded-xl border border-dashed border-zinc-300 bg-white px-4 py-5 text-center">
           <p className="text-xs font-medium text-zinc-700">No maintenance tasks scheduled yet.</p>
-          <p className="mt-0.5 text-[11px] text-zinc-500">
+          <p className="mt-0.5 text-2xs text-zinc-500">
             Add nozzle changes, bed leveling, lubrication, or belt tension checks.
           </p>
         </div>
@@ -463,7 +465,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                   {renderUrgencyBadge(task)}
                 </div>
 
-                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-zinc-500">
+                <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-2xs text-zinc-500">
                   <span>Due {formatShortDate(task.dueDate)}</span>
                   {task.intervalDays ? (
                     <span className="inline-flex items-center gap-1">
@@ -535,7 +537,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                     <span className="text-xs font-semibold text-zinc-800">
                       {entry.taskTitle}
                     </span>
-                    <span className="shrink-0 text-[11px] text-zinc-400">
+                    <span className="shrink-0 text-2xs text-zinc-400">
                       {formatShortDate(entry.completedAt)}
                     </span>
                   </div>
@@ -548,6 +550,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
           )}
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }

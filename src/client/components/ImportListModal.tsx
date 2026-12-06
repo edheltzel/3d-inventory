@@ -10,6 +10,7 @@ import {
   type ImportField,
 } from '../../shared/import';
 import { api } from '../lib/api';
+import { Sheet } from './ui/Sheet';
 
 interface ImportListModalProps {
   open: boolean;
@@ -58,8 +59,7 @@ export function ImportListModal({ open, onClose, onImported }: ImportListModalPr
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-zinc-950/50 p-0 sm:items-center sm:p-6">
-      <div className="flex max-h-[92dvh] w-full max-w-2xl flex-col rounded-t-3xl bg-white shadow-xl sm:rounded-3xl">
+    <Sheet label={"Import a list"} className="flex max-w-2xl flex-col rounded-t-2xl sm:rounded-2xl" onClose={onClose}>
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <h2 className="inline-flex items-center gap-2 text-base font-semibold text-zinc-900">
             <FileSpreadsheet className="h-4 w-4" /> Import a list
@@ -128,13 +128,12 @@ export function ImportListModal({ open, onClose, onImported }: ImportListModalPr
             type="button"
             onClick={() => void commit()}
             disabled={importing || ready.length === 0}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
           >
             {importing && <Loader2 className="h-4 w-4 animate-spin" />}
             Import {ready.length || ''} {ready.length === 1 ? 'spool' : 'spools'}
           </button>
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

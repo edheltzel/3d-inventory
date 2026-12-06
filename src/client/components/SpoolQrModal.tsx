@@ -3,6 +3,7 @@ import QRCode from 'qrcode';
 import { Download, QrCode, X } from 'lucide-react';
 import type { Filament, SpoolQrPayload } from '../../shared/types';
 import { formatWeight } from '../lib/format';
+import { Sheet } from './ui/Sheet';
 
 interface SpoolQrModalProps {
   filament: Filament | null;
@@ -44,16 +45,10 @@ export function SpoolQrModal({ filament, onClose }: SpoolQrModalProps) {
   const payload = buildSpoolQrPayload(filament);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-zinc-950/60 p-4 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-label="Spool QR bundle"
-    >
-      <div className="w-full max-w-sm overflow-hidden rounded-2xl bg-white shadow-2xl">
+    <Sheet label="Spool QR bundle" className="max-w-sm overflow-hidden rounded-2xl" onClose={onClose}>
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <QrCode className="h-4 w-4 text-orange-600" />
+            <QrCode className="h-4 w-4 text-accent" />
             <h2 className="text-sm font-semibold text-zinc-900">Spool QR Label</h2>
           </div>
           <button
@@ -82,12 +77,12 @@ export function SpoolQrModal({ filament, onClose }: SpoolQrModalProps) {
                 {payload.manufacturer} · {payload.filamentType}
               </span>
             </div>
-            <p className="text-[11px] text-zinc-500">
+            <p className="text-2xs text-zinc-500">
               {payload.color} · {formatWeight(payload.weight)}
             </p>
           </div>
 
-          <p className="mt-3 text-[11px] text-zinc-500">
+          <p className="mt-3 text-2xs text-zinc-500">
             Encodes manufacturer, filament type, color, and weight (diameter excluded per spec).
           </p>
 
@@ -111,7 +106,6 @@ export function SpoolQrModal({ filament, onClose }: SpoolQrModalProps) {
             </button>
           </div>
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }

@@ -15,6 +15,7 @@ import {
   processPhotoFromCanvas,
   type ProcessedPhoto,
 } from '../lib/colorExtractor';
+import { Sheet } from './ui/Sheet';
 
 export interface CapturedFilamentPayload {
   photo: ProcessedPhoto;
@@ -207,13 +208,7 @@ export function CameraCaptureModal({
   const isFilament = mode === 'filament';
 
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-end justify-center bg-zinc-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={isFilament ? 'Scan or capture filament spool' : 'Capture printer photo'}
-    >
-      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl">
+    <Sheet label={isFilament ? 'Scan or capture filament spool' : 'Capture printer photo'} className="flex max-w-lg flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl" onClose={onClose}>
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div>
@@ -242,7 +237,7 @@ export function CameraCaptureModal({
         <div className="overflow-y-auto p-5">
           {processing ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 px-6 py-14 text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-orange-100 text-orange-600">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
                 <Loader2 className="h-6 w-6 animate-spin" />
               </div>
               <p className="text-sm font-semibold text-zinc-900">{processingStep}</p>
@@ -264,7 +259,7 @@ export function CameraCaptureModal({
                 <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
                   <div className="h-44 w-44 rounded-full border-2 border-dashed border-white/75 shadow-[0_0_0_9999px_rgba(0,0,0,0.28)]" />
                 </div>
-                <div className="absolute top-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-[11px] font-medium text-white">
+                <div className="absolute top-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-2xs font-medium text-white">
                   {isFilament ? 'Center spool & label in ring' : 'Frame your 3D printer'}
                 </div>
                 <button
@@ -287,7 +282,7 @@ export function CameraCaptureModal({
                 <button
                   type="button"
                   onClick={handleCaptureFrame}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-orange-700 active:scale-[0.99]"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover active:scale-[0.99]"
                 >
                   <Camera className="h-4 w-4" />
                   Capture Photo
@@ -338,11 +333,11 @@ export function CameraCaptureModal({
                 }}
                 className={`rounded-2xl border-2 border-dashed p-5 text-center transition-colors ${
                   isDragging
-                    ? 'border-orange-500 bg-orange-50'
+                    ? 'border-accent bg-accent-soft/60'
                     : 'border-zinc-300 bg-zinc-50/80'
                 }`}
               >
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-orange-100 text-orange-600">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
                   <Camera className="h-6 w-6" />
                 </div>
                 <p className="text-sm font-semibold text-zinc-900">
@@ -360,7 +355,7 @@ export function CameraCaptureModal({
                   <button
                     type="button"
                     onClick={() => rearCameraInputRef.current?.click()}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-orange-700 active:scale-[0.99]"
+                    className="flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover active:scale-[0.99]"
                   >
                     <Camera className="h-4 w-4" />
                     Phone Camera
@@ -393,7 +388,7 @@ export function CameraCaptureModal({
 
               {isFilament && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-xs text-zinc-600">
-                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-orange-600" />
+                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
                   <div>
                     {configStatus.visionConfigured ? (
                       <span>
@@ -425,7 +420,6 @@ export function CameraCaptureModal({
             </div>
           )}
         </div>
-      </div>
-    </div>
+    </Sheet>
   );
 }
