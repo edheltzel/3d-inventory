@@ -236,8 +236,9 @@ v1 is successful when:
 - Identifiers on **Size**: `gtin`, deprecated `ean`, `article_number`, `barcode_identifier`, `nfc_identifier`, `qr_identifier`
 - Color on **Variant**: `color_hex`, `hex_variants`, `color_standards`, `traits`
 
-## Appendix B — Open product decisions (still light)
+## Appendix B — Product decisions (settled in the build)
 
-- Product name / repo name (issue “OrcaSlicer + Klipper usage tracking” opens when repo exists)
-- Exact NoSQL engine (e.g. SQLite+JSON vs DuckDB vs embedded document DB) — pick at scaffold; keep document-shaped API
-- Whether `instances` embed a denormalized color snapshot for offline UI speed (recommended) vs always join mirror
+- Name: 3D Inventory, repo `3d-inventory`.
+- Store: Cloudflare D1 (SQL), not a document database. The API stays JSON.
+- Color is stored on the spool row (`color_hex`, `color_family`), so the list never joins for it.
+- OrcaSlicer + Klipper usage tracking is parked (GitHub issue #1), not v1.

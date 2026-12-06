@@ -4,10 +4,13 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { WorkerEnv } from '../../worker/env';
 
-const MIGRATION_SQL = fs.readFileSync(
-  path.resolve(process.cwd(), 'migrations/0001_initial.sql'),
-  'utf8'
-);
+const MIGRATIONS_DIR = path.resolve(process.cwd(), 'migrations');
+const MIGRATION_SQL = fs
+  .readdirSync(MIGRATIONS_DIR)
+  .filter((name) => name.endsWith('.sql'))
+  .sort()
+  .map((name) => fs.readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8'))
+  .join('\n');
 
 type SqlParam = string | number | null | Uint8Array;
 
@@ -67,7 +70,7 @@ function createMockD1Statement(db: DatabaseSync, sql: string, boundParams: SqlPa
   return stmt;
 }
 
-export function createTestD1Database(): { db: D1Database; close: () => void } {
+export function createTestD1Database(): { db: D1Database; close: () => void; raw: DatabaseSync } {
   const sqlite = new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys = ON;');
   sqlite.exec(MIGRATION_SQL);
@@ -105,6 +108,7 @@ export function createTestD1Database(): { db: D1Database; close: () => void } {
   return {
     db: d1,
     close: () => sqlite.close(),
+      raw: sqlite,
   };
 }
 

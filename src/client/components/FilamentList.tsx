@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
   Camera,
   Database,
@@ -29,6 +29,9 @@ interface FilamentListProps {
   filaments: Filament[];
   printers: PrinterWithDetails[];
   loading: boolean;
+  locationManager?: ReactNode;
+  staleLocationIds?: Set<string>;
+  onConfirmLocation?: (filament: Filament) => void;
   onScanNew: () => void;
   onAddManual: () => void;
   onEdit: (filament: Filament) => void;
@@ -43,6 +46,9 @@ export function FilamentList({
   filaments,
   printers,
   loading,
+  locationManager,
+  staleLocationIds,
+  onConfirmLocation,
   onScanNew,
   onAddManual,
   onEdit,
@@ -128,9 +134,9 @@ export function FilamentList({
         </div>
         <h2 className="text-lg font-semibold text-zinc-900">Your filament shelf is empty</h2>
         <p className="mt-1.5 text-sm text-zinc-500">
-          Snap a photo of your first spool with your phone camera to auto-detect color, brand, and
-          material — or start with a sample workshop to explore.
-        </p>
+          Snap a photo, scan a manufacturer barcode, or import a list you already keep.
+          </p>
+        {locationManager && <div className="mt-4 flex justify-center">{locationManager}</div>}
         <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
           <button
             type="button"
@@ -213,7 +219,8 @@ export function FilamentList({
           </div>
 
           <div className="flex items-center gap-2">
-            <select
+            {locationManager}
+              <select
               aria-label="Filter by brand"
               value={brandFilter}
               onChange={(e) => setBrandFilter(e.target.value)}
@@ -351,9 +358,18 @@ export function FilamentList({
               <article
                 key={filament.id}
                 className={`group overflow-hidden rounded-2xl border border-zinc-200/90 bg-white shadow-2xs transition-shadow hover:shadow-md ${
-                  viewMode === 'list' ? 'flex flex-col sm:flex-row sm:items-center' : 'flex flex-col'
+                  viewMode === 'list' ? 'flex flex-col sm:flex-row sm:flex-wrap sm:items-center' : 'flex flex-col'
                 }`}
               >
+                {staleLocationIds?.has(filament.id) && onConfirmLocation && (
+                  <button
+                    type="button"
+                    onClick={() => onConfirmLocation(filament)}
+                    className="w-full bg-amber-50 px-3.5 py-2 text-left text-[11px] font-medium text-amber-900 hover:bg-amber-100 sm:basis-full"
+                  >
+                    Still at {filament.location}? Tap to confirm. Last checked over a month ago.
+                  </button>
+                )}
                 {/* Top/Left visual strip */}
                 <div
                   className={

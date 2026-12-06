@@ -1,12 +1,11 @@
 # Implementation
 
-Bootstrap only. Do not treat placeholders as product code.
+The app is built. Read [README.md](README.md) for the locked product shape and [`src/README.md`](src/README.md) for how the code is laid out.
 
-Read in this order:
+Where the build differs from the lock, on purpose:
 
-1. [README.md](README.md) — locked product shape. On any conflict with the design spec, the README wins.
-2. [docs/3d-inventory-spec.md](docs/3d-inventory-spec.md) — design spec, copied verbatim. Use it for everything the README does not override.
+- Locations render as an accordion tree with a QR per location. The schematic floor-plan view was not built.
+- The Open Filament Database is consulted only when you choose Look up after scanning or entering a barcode. The GTIN index is cached for one day in the CACHE KV namespace, so it survives a worker restart. There is no daily/weekly/monthly/quarterly picker.
+- Printer maintenance schedules shipped alongside the inventory. The spec's non-goals bar printer monitors; this stays until that call is revisited.
 
-`src/` is a placeholder for the self-hosted web/desktop app. No stack, data store, or feature is chosen or implemented here.
-
-Parked, not in v1: OrcaSlicer + Klipper usage tracking (design spec, "Later / Parked").
+Parked, not in v1: OrcaSlicer + Klipper usage tracking (GitHub issue #1).

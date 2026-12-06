@@ -1,0 +1,6 @@
+x 2026-12-05 2026-12-05 User-defined locations, 2 to 6 levels, with an accordion tree and a location QR +3d-inventory
+x 2026-12-05 2026-12-05 Open Filament Database barcode lookup, opt-in, GTIN index cached one day +3d-inventory
+x 2026-12-05 2026-12-05 Scan a manufacturer spool barcode (UPC, EAN, GTIN) +3d-inventory
+x 2026-12-05 2026-12-05 Column-mapped list import for spools +3d-inventory
+x 2026-12-05 2026-12-05 One-month location validity nudge +3d-inventory
+x 2026-12-05 2026-12-05 Docs agree: mobile-first, app is built +3d-inventory

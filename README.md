@@ -1,12 +1,12 @@
 # 3D Inventory
 
-Self-hosted inventory for 3D printing filament. Desktop-first. This repository is a bootstrap: the product shape below is locked, and application features are not implemented yet.
+Self-hosted inventory for 3D printing filament. Mobile-first, works on a desktop too. The product shape below is locked.
 
 ## What to read
 
 - **This README is the product lock.** If it conflicts with the design spec, this README wins.
 - Design spec (verbatim, 2026-09-28): [docs/3d-inventory-spec.md](docs/3d-inventory-spec.md)
-- Where to start implementing: [IMPLEMENTATION.md](IMPLEMENTATION.md)
+- What the build changed and why: [IMPLEMENTATION.md](IMPLEMENTATION.md)
 
 The spec still governs everything this lock does not override: scan-first intake with list import, local-only manual rows, sourced fields vs user fields, a software remaining-weight estimate, column-mapped import, and the non-goals (no print-job queues, no printer monitors, no shop-floor dashboards).
 
@@ -28,27 +28,24 @@ One scan returns those four. **Diameter is excluded from the QR.**
 - Minimum 2 levels, maximum 6.
 - Free-text names.
 - Default template: location / row / bin, with numbered labels.
-- Default view: schematic floor-plan map.
-- Fallback view: accordion tree.
-- Location QRs use the same mechanic as spool QRs.
+- Both views: an accordion tree, and a location QR per location. There is no floor-plan map.
 
 **Printers are locations.** Relocating a spool to a printer does **not** decrement inventory. A second spool on an occupied printer **prompts**. Location validity uses a **fixed one-month** nudge.
 
 ### 3. Open Filament Database is opt-in enrichment
 
-OFD is opt-in, with a local cache refreshed on a cadence the user chooses: daily, weekly, monthly, or quarterly.
+OFD is opt-in. Nothing is fetched until you choose Look up after scanning or entering a barcode, and the GTIN index is cached for one day. There is no cadence picker.
 
 - Hit: auto-fill, and the user can override.
 - Miss: local-only custom filament, never pushed upstream.
 
-A new spool defaults to a default location. That default can be overridden at creation.
+New spools default to Workshop / Shelf 1 / Bin 1 unless you pick another storage location or a printer. Storage locations must be at least two levels deep.
 
 ## Where this lock overrides the spec
 
 - QR contents are the four fields above. Do not encode diameter, even though the spec's scan card and Size model mention diameter.
-- Locations are the 2–6 level model above (floor-plan default, accordion fallback, location QR same as spool QR). The spec's looser location record (optional parent, optional QR, bin/shelf/drawer kinds) does not apply where it conflicts.
+- Locations are the 2–6 level model above (accordion tree, location QR same as spool QR). The spec's looser location record (optional parent, optional QR, bin/shelf/drawer kinds) does not apply where it conflicts. The floor-plan default was dropped: the app ships the tree only.
 - OFD is opt-in enrichment plus a local cache. The spec's line that OFD sync is core and not optional does not apply.
-- New spools start at a default location, overridable at creation, rather than requiring a location choice before the spool exists.
 - Printers are locations. Move-to-printer does not decrement inventory. A second spool on an occupied printer prompts. The location-validity nudge is fixed at one month. Printers are not a separate "print farm rack" object type.
 
 ## Where code goes
@@ -75,15 +72,17 @@ Open `http://localhost:5173`. Optional: copy `.dev.vars.example` to `.dev.vars` 
    npx wrangler login
    ```
 
-2. **Create the D1 database and R2 bucket**:
+2. **Create the D1 database, the R2 bucket, and the KV namespace**:
 
    ```bash
    npx wrangler d1 create 3d-inventory-db
    npx wrangler r2 bucket create 3d-inventory-photos
+   npx wrangler kv namespace create CACHE
    ```
 
-3. **Update `wrangler.jsonc`**:
+ 3. **Update `wrangler.jsonc`**:
    - Paste the `database_id` returned by `wrangler d1 create` into `d1_databases[0].database_id` (replacing `REPLACE_WITH_D1_DATABASE_ID`).
+   - Paste the `id` returned by `wrangler kv namespace create` into `kv_namespaces[0].id` (replacing `REPLACE_WITH_KV_NAMESPACE_ID`). The CACHE namespace holds the Open Filament Database GTIN index for one day.
    - If you chose a different database or bucket name, update `database_name` / `bucket_name` to match, then run `npm run cf-typegen`.
 
 4. **Apply D1 migrations to remote**:

@@ -225,4 +225,88 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
     const second = await app.request('/api/demo/seed', { method: 'POST' }, env);
     expect(second.status).toBe(409);
   });
+
+
+  it('accepts a text-only relocation and honors a selected location ID', async () => {
+    const json = (method: string, body: unknown) => ({
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const created = await app.request('/api/filaments', json('POST', {
+      brand: 'Acme', colorName: 'Red', colorHex: '#FF0000', material: 'PLA',
+    }), env);
+    expect(created.status).toBe(201);
+    const { filament } = await created.json() as { filament: { id: string; locationId: string } };
+    const path = '/api/filaments/' + filament.id;
+    const moved = await app.request(path, json('PATCH', { location: 'Garage / Rack' }), env);
+    expect(moved.status).toBe(200);
+    expect(await moved.json()).toMatchObject({ filament: { location: 'Garage / Rack' } });
+    const restored = await app.request(path, json('PATCH', { locationId: filament.locationId }), env);
+    expect(await restored.json()).toMatchObject({ filament: { location: 'Workshop / Shelf 1 / Bin 1' } });
+    const rejected = await app.request(path, json('PATCH', { locationId: 'missing' }), env);
+    expect(rejected.status).toBe(400);
+  });
+
+  it('rejects an invalid import before creating any spools', async () => {
+    const spool = { brand: 'Acme', colorName: 'Red', colorHex: '#FF0000', material: 'PLA' };
+    for (const invalid of [{ freshWeightG: '' }, { quantity: 1.5 }, { location: 'A/B/C/D/E/F/G' }]) {
+      const result = await app.request('/api/filaments/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ rows: [spool, { ...spool, ...invalid }] }),
+      }, env);
+      expect(result.status).toBe(400);
+    }
+    const list = await app.request('/api/filaments', {}, env);
+    expect(await list.json()).toMatchObject({ filaments: [] });
+  });
+
+  it('looks a barcode up once and serves the second scan from the KV cache', async () => {
+    const stored = new Map<string, string>();
+    env.CACHE = {
+      async get(key: string) {
+        const raw = stored.get(key);
+        return raw ? (JSON.parse(raw) as unknown) : null;
+      },
+      async put(key: string, value: string) {
+        stored.set(key, value);
+      },
+    };
+    let fetches = 0;
+    const cachedApp = createWorkerApp({
+      fetchFn: async () => {
+        fetches += 1;
+        return new Response(
+          JSON.stringify({
+            version: '2026.12.04',
+            codes: {
+              '00191314034277': [{ brand_name: 'Hatchbox', material_slug: 'PLA', variant_name: 'Black' }],
+            },
+          })
+        );
+      },
+    });
+
+    const lookup = () =>
+      cachedApp.request(
+        '/api/filaments/lookup-barcode',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: '191314034277' }),
+        },
+        env
+      );
+
+    const first = await lookup();
+    expect(first.status).toBe(200);
+    const body = (await first.json()) as { matches: Array<{ brand: string }>; indexVersion: string };
+    expect(body.matches[0]?.brand).toBe('Hatchbox');
+    expect(body.indexVersion).toBe('2026.12.04');
+
+    const second = await lookup();
+    expect(second.status).toBe(200);
+    expect(fetches).toBe(1);
+  });
 });

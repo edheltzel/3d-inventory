@@ -1,3 +1,6 @@
+import type { BarcodeMatch } from '../../shared/barcode';
+import type { ImportColumnMap, ImportDraftRow, ParsedTable } from '../../shared/import';
+import type { StorageLocation, StorageLocationInput } from '../../shared/locations';
 import type {
   ConfigStatus,
   Filament,
@@ -98,6 +101,73 @@ export const api = {
 
   async deleteFilament(id: string): Promise<void> {
     await requestJson(`/api/filaments/${id}`, { method: 'DELETE' });
+  },
+
+  async confirmFilamentLocation(id: string): Promise<Filament> {
+    const res = await requestJson<{ filament: Filament }>(
+      `/api/filaments/${id}/confirm-location`,
+      { method: 'POST' }
+    );
+    return res.filament;
+  },
+
+  async lookupBarcode(code: string, signal?: AbortSignal): Promise<{
+    matches: BarcodeMatch[];
+    indexVersion: string | null;
+  }> {
+    return requestJson('/api/filaments/lookup-barcode', {
+      method: 'POST',
+      signal,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ code }),
+    });
+  },
+
+  async previewImport(
+    table: ParsedTable,
+    columnMap: ImportColumnMap
+  ): Promise<ImportDraftRow[]> {
+    const res = await requestJson<{ drafts: ImportDraftRow[] }>('/api/filaments/import/preview', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ...table, columnMap }),
+    });
+    return res.drafts;
+  },
+
+  async commitImport(rows: FilamentInput[]): Promise<{ created: number }> {
+    return requestJson('/api/filaments/import', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ rows }),
+    });
+  },
+
+  async listLocations(): Promise<StorageLocation[]> {
+    const res = await requestJson<{ locations: StorageLocation[] }>('/api/locations');
+    return res.locations;
+  },
+
+  async createLocation(input: StorageLocationInput): Promise<StorageLocation> {
+    const res = await requestJson<{ location: StorageLocation }>('/api/locations', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    return res.location;
+  },
+
+  async renameLocation(id: string, name: string): Promise<StorageLocation> {
+    const res = await requestJson<{ location: StorageLocation }>(`/api/locations/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    return res.location;
+  },
+
+  async deleteLocation(id: string): Promise<void> {
+    await requestJson(`/api/locations/${id}`, { method: 'DELETE' });
   },
 
   // ---- Printers ----
