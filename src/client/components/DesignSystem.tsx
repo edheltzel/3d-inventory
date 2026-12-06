@@ -1,0 +1,262 @@
+import { useState, type ReactNode } from 'react';
+import { toast } from 'sonner';
+import { Package, Pencil, QrCode, Trash2 } from 'lucide-react';
+import { Badge } from './ui/badge';
+import { Button } from './ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
+import { Checkbox } from './ui/checkbox';
+import { DropdownMenu, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from './ui/dropdown-menu';
+import { Field, FieldDescription, FieldLabel } from './ui/field';
+import { Input } from './ui/input';
+import { NativeSelect, NativeSelectOption } from './ui/native-select';
+import { Label } from './ui/label';
+import { Progress } from './ui/progress';
+import { Segmented } from './ui/Segmented';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
+import { Separator } from './ui/separator';
+import { Sheet, SheetDescription, SheetFooter, SheetHeader, SheetTitle } from './ui/sheet';
+import { Skeleton } from './ui/skeleton';
+import { Switch } from './ui/switch';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from './ui/tabs';
+import { Textarea } from './ui/textarea';
+import { Toaster } from './ui/sonner';
+import { Toggle } from './ui/toggle';
+import { Tooltip, TooltipTrigger } from './ui/tooltip';
+import { useConfirm } from './ui/useConfirm';
+
+const COLORS = [
+  ['canvas', 'Page'],
+  ['surface', 'Sheets, cards'],
+  ['ink', 'Text, primary'],
+  ['muted-foreground', 'Secondary text'],
+  ['faint', 'Hints'],
+  ['secondary', 'Quiet fill'],
+  ['up', 'In stock, done'],
+  ['warn', 'Low, due soon'],
+  ['down', 'Overdue, delete'],
+] as const;
+
+const RADII = [
+  ['sm', 'rounded-sm'],
+  ['md', 'rounded-md'],
+  ['lg', 'rounded-lg'],
+  ['xl', 'rounded-xl'],
+  ['2xl', 'rounded-2xl'],
+  ['3xl', 'rounded-3xl'],
+] as const;
+const MATERIALS = ['PLA', 'PETG', 'ABS', 'TPU'] as const;
+
+function Section({ title, note, children }: { title: string; note: string; children: ReactNode }) {
+  return (
+    <section className="pane p-5 sm:p-6">
+      <h2 className="text-lg font-semibold tracking-[-0.02em]">{title}</h2>
+      <p className="mt-0.5 mb-5 text-xs text-muted-foreground">{note}</p>
+      {children}
+    </section>
+  );
+}
+
+export function DesignSystem() {
+  const [material, setMaterial] = useState<string>('PLA');
+  const [view, setView] = useState<'all' | 'low' | 'empty'>('all');
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const { confirm, dialog } = useConfirm();
+
+  return (
+    <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-8 sm:px-6">
+      <header>
+        <p className="text-2xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">3D Inventory</p>
+        <h1 className="text-[34px] font-semibold tracking-[-0.035em]">Design system</h1>
+        <p className="mt-1 max-w-xl text-sm text-muted-foreground">
+          Corbel tokens on shadcn/ui components built with React Aria. Every control in the app comes from here.
+        </p>
+      </header>
+
+      <Section title="Color" note="Mono ink on warm grey. Color only for stock and maintenance status.">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+          {COLORS.map(([token, use]) => (
+            <div key={token} className="overflow-hidden rounded-xl bg-surface shadow-hairline">
+              <div className="h-14" style={{ background: `var(--color-${token}, var(--${token}))` }} />
+              <div className="px-3 py-2">
+                <p className="text-xs font-semibold">{token}</p>
+                <p className="text-2xs text-muted-foreground">{use}</p>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Type and shape" note="Urbanist, tabular numbers. Pills for actions, soft corners for surfaces.">
+        <div className="flex flex-col gap-2">
+          <p className="text-figure font-semibold tracking-[-0.03em]">1.2 kg left</p>
+          <p className="text-[22px] font-semibold tracking-[-0.025em]">Edit spool</p>
+          <p className="text-sm">Check the spool label for brand, color, and material.</p>
+          <p className="text-label font-semibold text-muted-foreground">Storage location</p>
+          <p className="text-2xs text-faint">Last confirmed 12 days ago</p>
+        </div>
+        <Separator className="my-5" />
+        <div className="flex flex-wrap gap-3">
+          {RADII.map(([radius, className]) => (
+            <div key={radius} className={`grid size-16 place-items-center bg-secondary text-2xs font-semibold ${className}`}>
+              {radius}
+            </div>
+          ))}
+        </div>
+      </Section>
+
+      <Section title="Buttons" note="Ink for the one main action, outline for the rest, ghost for icons.">
+        <div className="flex flex-wrap items-center gap-2">
+          <Button>Save spool</Button>
+          <Button variant="outline">Scan label</Button>
+          <Button variant="secondary">Retake</Button>
+          <Button variant="ghost">Cancel</Button>
+          <Button variant="destructive">Delete</Button>
+          <Button variant="link">Manage locations</Button>
+          <Button isDisabled>Saving…</Button>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <Button size="lg"><Package /> Add spool</Button>
+          <Button size="sm" variant="outline"><QrCode /> QR</Button>
+          <Button size="xs" variant="outline">50g</Button>
+          <Button size="icon-lg" variant="ghost" aria-label="Edit"><Pencil /></Button>
+          <Button size="icon" variant="ghost" aria-label="Edit"><Pencil /></Button>
+          <Button size="icon-sm" variant="outline" aria-label="Delete"><Trash2 /></Button>
+        </div>
+      </Section>
+
+      <Section title="Choices" note="Toggles for small sets, segmented control for filters.">
+        <div className="flex flex-wrap gap-1.5">
+          {MATERIALS.map((option) => (
+            <Toggle key={option} variant="outline" size="sm" isSelected={material === option} onChange={() => setMaterial(option)}>
+              {option}
+            </Toggle>
+          ))}
+        </div>
+        <Segmented
+          label="Show"
+          className="mt-4 w-fit"
+          value={view}
+          onChange={setView}
+          options={[
+            { value: 'all', label: 'All' },
+            { value: 'low', label: 'Low' },
+            { value: 'empty', label: 'Empty' },
+          ]}
+        />
+        <div className="mt-4 flex flex-wrap gap-6">
+          <Checkbox defaultSelected>Remember this location</Checkbox>
+          <Switch defaultSelected>Recurring task</Switch>
+        </div>
+      </Section>
+
+      <Section title="Fields" note="40 px tall, glass fill, ink focus ring.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field>
+            <FieldLabel htmlFor="ds-brand">Brand</FieldLabel>
+            <Input id="ds-brand" placeholder="Bambu Lab" />
+            <FieldDescription>As printed on the spool label.</FieldDescription>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="ds-location">Storage location</FieldLabel>
+            <NativeSelect id="ds-location" defaultValue="shelf">
+              <NativeSelectOption value="shelf">Garage › Shelf A</NativeSelectOption>
+              <NativeSelectOption value="drawer">Desk › Drawer 2</NativeSelectOption>
+            </NativeSelect>
+          </Field>
+          <Select className="flex w-full flex-col gap-2" defaultSelectedKey="petg">
+            <Label>Material</Label>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem id="pla">PLA</SelectItem>
+              <SelectItem id="petg">PETG</SelectItem>
+              <SelectItem id="abs">ABS</SelectItem>
+            </SelectContent>
+          </Select>
+          <Field>
+            <FieldLabel htmlFor="ds-notes">Notes</FieldLabel>
+            <Textarea id="ds-notes" placeholder="Dry before use" />
+          </Field>
+        </div>
+      </Section>
+
+      <Section title="Status" note="Badges and stock bars carry the only color.">
+        <div className="flex flex-wrap gap-2">
+          <Badge>Loaded</Badge>
+          <Badge variant="secondary">PLA</Badge>
+          <Badge variant="outline">1.75 mm</Badge>
+          <Badge variant="destructive">Overdue</Badge>
+        </div>
+        <Progress aria-label="Remaining filament" value={63} className="mt-5 max-w-sm" />
+        <div className="mt-5 flex items-center gap-3">
+          <Skeleton className="size-10 rounded-full" />
+          <div className="flex flex-col gap-2">
+            <Skeleton className="h-3 w-40" />
+            <Skeleton className="h-3 w-24" />
+          </div>
+        </div>
+      </Section>
+
+      <Section title="Containers" note="Panes for sections, cards for items, tabs to switch views.">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Card>
+            <CardHeader>
+              <CardTitle>Bambu Lab Jade White</CardTitle>
+              <CardDescription>PLA Basic · Garage › Shelf A</CardDescription>
+            </CardHeader>
+            <CardContent className="text-sm">820 g of 1 kg left</CardContent>
+          </Card>
+          <Tabs>
+            <TabsList>
+              <TabsTrigger id="tasks">Tasks</TabsTrigger>
+              <TabsTrigger id="history">History</TabsTrigger>
+            </TabsList>
+            <TabsContent id="tasks" className="pt-3 text-sm">Clean the build plate in 3 days.</TabsContent>
+            <TabsContent id="history" className="pt-3 text-sm">Nozzle swapped on Nov 2.</TabsContent>
+          </Tabs>
+        </div>
+      </Section>
+
+      <Section title="Overlays" note="Bottom sheet on phones, side sheet on desktop. Confirm before deleting.">
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onPress={() => setSheetOpen(true)}>Open sheet</Button>
+          <Button variant="outline" onPress={() => void confirm('Delete spool?', 'This removes it from your inventory.')}>Confirm</Button>
+          <Button variant="outline" onPress={() => toast.success('Bambu Lab Jade White: 770 g left')}>Toast</Button>
+          <Button variant="outline" onPress={() => toast.error('Could not reach the server', { duration: Infinity, closeButton: true })}>Error toast</Button>
+          <DropdownMenuTrigger>
+            <Button variant="outline">Spool actions</Button>
+            <DropdownMenu>
+              <DropdownMenuItem>Edit</DropdownMenuItem>
+              <DropdownMenuItem>Print QR label</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem variant="destructive">Delete</DropdownMenuItem>
+            </DropdownMenu>
+          </DropdownMenuTrigger>
+          <TooltipTrigger>
+            <Button variant="ghost" size="icon" aria-label="Spool QR label"><QrCode /></Button>
+            <Tooltip>Spool QR label</Tooltip>
+          </TooltipTrigger>
+        </div>
+      </Section>
+
+      {sheetOpen && (
+        <Sheet side labelledBy="ds-sheet-title" onClose={() => setSheetOpen(false)}>
+          <SheetHeader>
+            <div>
+              <SheetTitle id="ds-sheet-title">Edit spool</SheetTitle>
+              <SheetDescription>Check the spool label for brand, color, and material.</SheetDescription>
+            </div>
+          </SheetHeader>
+          <div className="flex-1 overflow-y-auto p-5 text-sm">Form content</div>
+          <SheetFooter className="justify-end">
+            <Button variant="outline" onPress={() => setSheetOpen(false)}>Cancel</Button>
+            <Button onPress={() => setSheetOpen(false)}>Save</Button>
+          </SheetFooter>
+        </Sheet>
+      )}
+      {dialog}
+      <Toaster />
+    </main>
+  );
+}
