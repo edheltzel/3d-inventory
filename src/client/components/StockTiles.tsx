@@ -43,7 +43,7 @@ interface TileProps {
 }
 
 const surface = {
-  ink: 'bg-ink text-[#f6f6f4]',
+  ink: 'bg-ink text-subtle',
   white: 'bg-white text-ink shadow-pane',
   light: 'bg-tile-light text-ink',
   mid: 'bg-tile-mid text-ink',
@@ -55,17 +55,17 @@ export function Tile({ variant, label, figure, pill, action, chart, delay }: Til
     <article className={`flex min-w-0 flex-col rounded-2xl p-3.5 animate-land sm:min-h-[168px] sm:p-5 ${surface[variant]}`} style={{ animationDelay: `${delay}ms` }}>
       <div className="relative flex flex-1 items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className={`flex items-center gap-1.5 text-label font-semibold ${dark ? 'text-[#c9c9c5]' : 'text-muted'}`}>
+          <h3 className={`flex items-center gap-1.5 text-label font-semibold ${dark ? 'text-on-ink-muted' : 'text-muted'}`}>
             <span className={`size-1.5 rounded-full ${dark ? 'bg-emerald-400' : 'bg-ink/40'}`} aria-hidden="true" />{label}
           </h3>
           <p className="mt-2 text-[22px] leading-tight font-semibold tracking-tight tabular-nums sm:text-figure">{figure}</p>
-          {pill && <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-2xs font-semibold ${dark ? 'bg-white/12 text-[#e9e9e6]' : pillTone[pill.tone]}`}>{pill.text}</span>}
+          {pill && <span className={`mt-2 inline-flex rounded-full px-2 py-0.5 text-2xs font-semibold ${dark ? 'bg-white/12 text-on-ink-soft' : pillTone[pill.tone]}`}>{pill.text}</span>}
         </div>
         {chart && <div className="shrink-0 origin-top-right max-sm:absolute max-sm:top-3.5 max-sm:right-3.5 max-sm:scale-[0.62]" aria-hidden="true">{chart}</div>}
       </div>
       {action && (
         <div className={`mt-3 border-t border-dashed pt-2.5 sm:mt-4 sm:pt-3 ${dark ? 'border-white/20' : 'border-ink/18'}`}>
-          <button type="button" onClick={action.run} className={`group inline-flex min-h-6 items-center gap-1 text-xs font-semibold underline decoration-1 underline-offset-4 ${dark ? 'text-[#f6f6f4] decoration-white/40' : 'text-ink decoration-ink/30'}`}>
+          <button type="button" onClick={action.run} className={`group inline-flex min-h-6 items-center gap-1 text-xs font-semibold underline decoration-1 underline-offset-4 ${dark ? 'text-subtle decoration-white/40' : 'text-ink decoration-ink/30'}`}>
             {action.label}<ArrowRight size={13} className="transition-transform duration-300 ease-expo group-hover:translate-x-0.5" aria-hidden="true" />
           </button>
         </div>

@@ -403,7 +403,7 @@ export function App() {
       {toast && (
         <div
           role={toast.tone === 'error' ? 'alert' : 'status'}
-          className={`fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 animate-rise items-center gap-2.5 rounded-full py-2 pr-5 pl-2 text-sm font-semibold text-[#f6f6f4] shadow-float lg:bottom-8 ${toast.tone === 'error' ? 'bg-danger' : 'bg-ink'}`}
+          className={`fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 animate-rise items-center gap-2.5 rounded-full py-2 pr-5 pl-2 text-sm font-semibold text-subtle shadow-float lg:bottom-8 ${toast.tone === 'error' ? 'bg-danger' : 'bg-ink'}`}
         >
           <span className={`grid size-7 shrink-0 place-items-center rounded-full ${toast.tone === 'error' ? 'bg-white/18' : 'bg-emerald-400 text-ink'}`} aria-hidden="true">{toast.tone === 'error' ? <AlertTriangle className="h-4 w-4" /> : <Check className="h-4 w-4" strokeWidth={3} />}</span>
           <span>{toast.message}</span>

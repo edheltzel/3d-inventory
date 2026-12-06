@@ -90,7 +90,7 @@ export function PrinterList({
   if (printers.length === 0) {
     return (
       <div className="pane animate-land px-5 py-8 sm:px-8 sm:py-10">
-        <div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-ink text-[#f6f6f4]">
+        <div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-ink text-subtle">
           <PrinterIcon className="h-6 w-6" />
         </div>
         <h2 className="text-[22px] font-semibold tracking-tight text-ink">No 3D printers added yet</h2>
