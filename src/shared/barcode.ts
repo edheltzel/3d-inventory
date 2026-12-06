@@ -1,3 +1,12 @@
+export const OFD_REFRESH_INTERVALS = ['daily', 'weekly', 'monthly', 'quarterly'] as const;
+export type OfdRefreshInterval = (typeof OFD_REFRESH_INTERVALS)[number];
+export const OFD_REFRESH_DAYS: Record<OfdRefreshInterval, number> = {
+  daily: 1,
+  weekly: 7,
+  monthly: 30,
+  quarterly: 90,
+};
+
 export interface GtinIndexEntry {
   gtin?: string;
   brand_name?: string;
