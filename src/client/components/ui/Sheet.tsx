@@ -5,11 +5,14 @@ interface SheetProps {
   labelledBy?: string;
   className?: string;
   role?: 'dialog' | 'alertdialog';
+  side?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
 
-export function Sheet({ label, labelledBy, className = '', role, onClose, children }: SheetProps) {
+const sideClasses = 'sm:fixed sm:inset-y-3 sm:right-3 sm:left-auto sm:m-0 sm:h-auto sm:max-h-none sm:w-[min(560px,calc(100vw-24px))] sm:max-w-none sm:rounded-3xl sm:animate-sheet-in';
+
+export function Sheet({ label, labelledBy, className = '', role, side = false, onClose, children }: SheetProps) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -28,7 +31,7 @@ export function Sheet({ label, labelledBy, className = '', role, onClose, childr
       role={role}
       aria-label={label}
       aria-labelledby={labelledBy}
-      className={`m-auto max-h-[92dvh] w-full overflow-hidden bg-surface text-ink shadow-2xl backdrop:bg-zinc-950/55 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-b-none ${className}`}
+      className={`m-auto max-h-[92dvh] w-full animate-rise overflow-hidden bg-surface text-ink shadow-float backdrop:bg-ink/30 max-sm:mb-0 max-sm:max-w-none max-sm:rounded-t-3xl max-sm:rounded-b-none ${side ? sideClasses : ''} ${className}`}
       onCancel={(event) => {
         event.preventDefault();
         onClose();

@@ -22,7 +22,7 @@ export function useConfirm() {
   };
 
   const dialog = request && (
-    <Sheet role="alertdialog" labelledBy={titleId} className="max-w-sm rounded-2xl p-5" onClose={() => settle(false)}>
+    <Sheet role="alertdialog" labelledBy={titleId} className="max-w-sm rounded-3xl p-5" onClose={() => settle(false)}>
       <div className="flex gap-3">
         <span className="grid size-10 shrink-0 place-items-center rounded-full bg-danger-soft text-danger" aria-hidden="true">
           <AlertTriangle size={18} />
@@ -33,10 +33,10 @@ export function useConfirm() {
         </div>
       </div>
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" autoFocus className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold hover:bg-zinc-50" onClick={() => settle(false)}>
+        <button type="button" autoFocus className="btn" onClick={() => settle(false)}>
           Cancel
         </button>
-        <button type="button" className="min-h-11 rounded-lg bg-danger px-4 text-sm font-semibold text-white hover:bg-red-800" onClick={() => settle(true)}>
+        <button type="button" className="btn btn-danger" onClick={() => settle(true)}>
           {request.action}
         </button>
       </div>

@@ -218,7 +218,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
           <button
             type="button"
             onClick={openAddTask}
-            className="inline-flex items-center gap-1 rounded-lg bg-accent px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover"
+            className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Task
@@ -280,7 +280,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Swap 0.4mm nozzle, lubricate Z lead screw..."
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
+              className="field w-full px-3 py-2 text-sm"
             />
           </div>
 
@@ -294,7 +294,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                 required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
+                className="field w-full px-3 py-2 text-sm"
               />
             </div>
 
@@ -335,7 +335,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                   max={3650}
                   value={intervalDays}
                   onChange={(e) => setIntervalDays(Math.max(1, Number(e.target.value)))}
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
+                  className="field w-full px-3 py-2 text-sm"
                 />
               </div>
             )}
@@ -350,7 +350,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Tools, torque specs, lube type..."
-              className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
+              className="field w-full px-3 py-2 text-sm"
             />
           </div>
 
@@ -361,7 +361,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                 setShowTaskForm(false);
                 setEditingTask(null);
               }}
-              className="rounded-lg border border-zinc-300 px-3 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
+              className="btn min-h-9 px-3 text-xs"
             >
               Cancel
             </button>
@@ -523,7 +523,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
 
       {/* History Log */}
       {showHistory && (
-        <div className="mt-3 rounded-xl border border-zinc-200 bg-white p-3.5">
+        <div className="mt-3 rounded-2xl bg-white/70 p-3.5 shadow-pane">
           <h5 className="mb-2 text-xs font-bold text-zinc-700">Maintenance History</h5>
           {printer.history.length === 0 ? (
             <p className="text-xs text-zinc-500">

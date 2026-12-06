@@ -77,7 +77,7 @@ export function ImportListModal({ open, onClose, onImported }: ImportListModalPr
             }}
             rows={6}
             placeholder={'Brand,Color,Material,Weight,Location\nHatchbox,Black,PLA,1000,Workshop / Shelf 1'}
-            className="w-full rounded-xl border border-zinc-300 px-3 py-2.5 font-mono text-xs"
+            className="field w-full px-3 py-2.5 font-mono text-xs"
           />
           {table.headers.length > 0 && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -87,7 +87,7 @@ export function ImportListModal({ open, onClose, onImported }: ImportListModalPr
                   <select
                     value={activeMap[field] ?? NONE}
                     onChange={(e) => setField(field, e.target.value)}
-                    className="mt-1 w-full rounded-lg border border-zinc-300 px-2 py-2 text-sm text-zinc-900"
+                    className="field mt-1 w-full px-2 py-2 text-sm"
                   >
                     <option value={NONE}>Skip</option>
                     {table.headers.map((header, index) => (
@@ -128,7 +128,7 @@ export function ImportListModal({ open, onClose, onImported }: ImportListModalPr
             type="button"
             onClick={() => void commit()}
             disabled={importing || ready.length === 0}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
+            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
           >
             {importing && <Loader2 className="h-4 w-4 animate-spin" />}
             Import {ready.length || ''} {ready.length === 1 ? 'spool' : 'spools'}
