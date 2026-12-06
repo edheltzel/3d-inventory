@@ -28,8 +28,15 @@ import {
 } from '../../shared/locations';
 import type { BarcodeMatch } from '../../shared/barcode';
 import { api } from '../lib/api';
+import { Checkbox } from './ui/checkbox';
+import { Sheet } from './ui/sheet';
 import { formatWeight, isLowStock, remainingFraction } from '../lib/format';
 import { LocationManager } from './LocationManager';
+import { Input } from './ui/input';
+import { Textarea } from './ui/textarea';
+import { NativeSelect, NativeSelectOption } from './ui/native-select';
+import { Button } from './ui/button';
+import { Toggle } from './ui/toggle';
 
 const POPULAR_BRANDS = [
   'Bambu Lab',
@@ -88,7 +95,6 @@ export function FilamentFormModal({
   const [diameterMm, setDiameterMm] = useState(1.75);
   const [locationMode, setLocationMode] = useState<'storage' | 'printer'>('storage');
   const [location, setLocation] = useState('');
-  const dialog = useRef<HTMLDialogElement>(null);
   const [newLocation, setNewLocation] = useState<StorageLocation | null>(null);
   const [locationId, setLocationId] = useState<string>('');
   const [printerId, setPrinterId] = useState<string>('');
@@ -108,10 +114,7 @@ export function FilamentFormModal({
 
   useEffect(() => {
     if (!open) return;
-    const element = dialog.current;
-    element?.showModal();
     setNewLocation(null);
-    return () => element?.close();
   }, [open]);
 
   useEffect(() => {
@@ -342,10 +345,8 @@ export function FilamentFormModal({
   };
 
   return (
-    <dialog ref={dialog} aria-labelledby="spool-editor-title"
-      className="fixed inset-x-0 bottom-0 top-auto mx-auto max-h-[94dvh] w-full max-w-xl animate-rise bg-transparent p-0 backdrop:bg-ink/30 sm:inset-y-3 sm:right-3 sm:left-auto sm:m-0 sm:h-auto sm:max-h-none sm:w-[min(600px,calc(100vw-24px))] sm:max-w-none sm:animate-sheet-in"
-      onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}>
-      <div className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-float sm:h-full sm:max-h-none sm:rounded-3xl">
+    <Sheet side labelledBy="spool-editor-title" className="max-h-[94dvh] sm:w-[min(600px,calc(100vw-24px))]" onClose={() => { if (!saving) onClose(); }}>
+      <div className="flex min-h-0 flex-1 flex-col">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div>
@@ -360,14 +361,12 @@ export function FilamentFormModal({
               Check the spool label for brand, color, and material.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-well hover:text-ink"
-            aria-label="Close form"
-          >
+          <Button
+            onPress={onClose}
+            variant="ghost" size="icon-lg"
+            aria-label="Close form">
             <X className="h-5 w-5" />
-          </button>
+          </Button>
         </div>
 
         {/* Form Body */}
@@ -399,29 +398,24 @@ export function FilamentFormModal({
               >
                 Brand / Manufacturer *
               </label>
-              <input
+              <Input
                 id="filament-brand"
                 type="text"
                 required
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
                 placeholder="e.g. Bambu Lab, Polymaker, Prusament..."
-                className="field w-full px-3.5 py-2.5 text-sm"
+                className="w-full px-3.5 py-2.5 text-sm"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {POPULAR_BRANDS.map((b) => (
-                  <button
+                  <Toggle
                     key={b}
-                    type="button"
-                    onClick={() => setBrand(b)}
-                    className={`rounded-full px-2.5 py-1 text-2xs font-medium transition-colors ${
-                      brand.toLowerCase() === b.toLowerCase()
-                        ? 'bg-zinc-900 text-white'
-                        : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
-                    }`}
-                  >
+                    onChange={() => setBrand(b)}
+                    isSelected={brand.toLowerCase() === b.toLowerCase()} size="sm"
+                 >
                     {b}
-                  </button>
+                  </Toggle>
                 ))}
               </div>
             </div>
@@ -435,14 +429,14 @@ export function FilamentFormModal({
                 >
                   Color Name *
                 </label>
-                <input
+                <Input
                   id="filament-color-name"
                   type="text"
                   required
                   value={colorName}
                   onChange={(e) => setColorName(e.target.value)}
                   placeholder="e.g. Matte Terracotta"
-                  className="field w-full px-3.5 py-2.5 text-sm"
+                  className="w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
@@ -466,14 +460,14 @@ export function FilamentFormModal({
                       aria-label="Pick filament color"
                     />
                   </label>
-                  <input
+                  <Input
                     id="filament-color-hex"
                     type="text"
                     value={colorHex}
                     onChange={(e) => setColorHex(e.target.value)}
                     onBlur={() => setColorHex(normalizeHexColor(colorHex, '#6B7280'))}
                     placeholder="#EA580C"
-                    className="field w-full px-3 py-2.5 font-mono text-sm uppercase"
+                    className="w-full px-3 py-2.5 font-mono text-sm uppercase"
                   />
                 </div>
               </div>
@@ -486,18 +480,13 @@ export function FilamentFormModal({
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {FILAMENT_MATERIALS.map((mat) => (
-                  <button
+                  <Toggle
                     key={mat}
-                    type="button"
-                    onClick={() => setMaterial(mat)}
-                    className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      material === mat
-                        ? 'bg-primary text-white shadow-xs'
-                        : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
-                    }`}
-                  >
+                    onChange={() => setMaterial(mat)}
+                    isSelected={material === mat} variant="outline" size="sm"
+                 >
                     {mat}
-                  </button>
+                  </Toggle>
                 ))}
               </div>
             </div>
@@ -528,14 +517,13 @@ export function FilamentFormModal({
                     : 'Attach or retake a photo to auto-fill color & label.'}
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={onRetakePhoto}
-                    className="btn min-h-9 gap-1.5 px-3 text-xs"
-                  >
+                  <Button
+                    onPress={onRetakePhoto}
+                    variant="outline" size="sm"
+                >
                     <Camera className="h-3.5 w-3.5" />
                     {previewImageSrc ? 'Retake Photo' : 'Take / Upload Photo'}
-                  </button>
+                  </Button>
                   {previewImageSrc && (
                     <button
                       type="button"
@@ -560,23 +548,18 @@ export function FilamentFormModal({
                 </span>
                 <div className="flex gap-1">
                   {WEIGHT_PRESETS.map((w) => (
-                    <button
+                    <Toggle
                       key={w}
-                      type="button"
-                      onClick={() => {
+                      onChange={() => {
                         setFreshWeightG(w);
-                        if (!editingFilament || remainingWeightG > w) {
+                        if (!editingFilament || remainingWeightG> w) {
                           setRemainingWeightG(w);
                         }
                       }}
-                      className={`rounded-lg px-1.5 py-0.5 text-2xs font-medium ${
-                        freshWeightG === w
-                          ? 'bg-zinc-900 text-white'
-                          : 'bg-white text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-100'
-                      }`}
+                      isSelected={freshWeightG === w} variant="outline" size="sm"
                     >
                       {w >= 1000 ? `${w / 1000}kg` : `${w}g`}
-                    </button>
+                    </Toggle>
                   ))}
                 </div>
               </div>
@@ -589,14 +572,14 @@ export function FilamentFormModal({
                   >
                     Left on spool (g)
                   </label>
-                  <input
+                  <Input
                     id="filament-remaining"
                     type="number"
                     min={0}
                     max={50000}
                     value={remainingWeightG}
                     onChange={(e) => setRemainingWeightG(Math.max(0, Number(e.target.value)))}
-                    className="field w-full px-3 py-2 text-sm"
+                    className="w-full px-3 py-2 text-sm"
                   />
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200" aria-hidden="true">
                     <div
@@ -620,37 +603,27 @@ export function FilamentFormModal({
                 <span className="text-sm font-semibold text-zinc-800">Where is this spool?</span>
                 {printers.length > 0 && (
                   <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-2xs font-medium">
-                    <button
-                      type="button"
-                      onClick={() => {
+                    <Toggle
+                      onChange={() => {
                         setLocationMode('storage');
                         setPrinterId('');
                       }}
-                      className={`rounded-lg px-2.5 py-1 ${
-                        locationMode === 'storage'
-                          ? 'bg-white text-zinc-900 shadow-xs'
-                          : 'text-zinc-600'
-                      }`}
-                    >
+                      isSelected={locationMode === 'storage'}
+                   >
                       In storage
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
+                    </Toggle>
+                    <Toggle
+                      onChange={() => {
                         setLocationMode('printer');
                         if (!printerId && printers[0]) {
                           setPrinterId(printers[0].id);
                         }
                       }}
-                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 ${
-                        locationMode === 'printer'
-                          ? 'bg-white text-zinc-900 shadow-xs'
-                          : 'text-zinc-600'
-                      }`}
-                    >
+                      isSelected={locationMode === 'printer'}
+                   >
                       <Printer className="h-3 w-3" />
                       On a printer
-                    </button>
+                    </Toggle>
                   </div>
                 )}
               </div>
@@ -671,29 +644,27 @@ export function FilamentFormModal({
                   </div>
               ) : (
                 <div className="space-y-2">
-                  <select
+                  <NativeSelect
                     value={printerId}
                     onChange={(e) => {
                       setPrinterId(e.target.value);
                       setConfirmOccupiedPrinter(false);
                     }}
-                    className="field w-full px-3.5 py-2.5 text-sm"
+                    className="w-full" selectClassName="px-3.5 py-2.5 text-sm"
                   >
-                    <option value="">Select a printer...</option>
+                    <NativeSelectOption value="">Select a printer...</NativeSelectOption>
                     {printers.map((p) => (
-                      <option key={p.id} value={p.id}>
+                      <NativeSelectOption key={p.id} value={p.id}>
                         {p.name} ({p.mountedFilaments.length} loaded)
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                   {otherMountedOnPrinter.length > 0 && (
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
-                      <input
-                        type="checkbox"
-                        checked={confirmOccupiedPrinter}
-                        onChange={(e) => setConfirmOccupiedPrinter(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-amber-400 text-primary focus:ring-primary"
-                      />
+                    <Checkbox
+                      isSelected={confirmOccupiedPrinter}
+                      onChange={setConfirmOccupiedPrinter}
+                      className="items-start rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
+                    >
                       <span>
                         <AlertTriangle className="mr-1 inline h-3.5 w-3.5 text-amber-600" />
                         <strong>{selectedPrinter?.name}</strong> already holds{' '}
@@ -701,7 +672,7 @@ export function FilamentFormModal({
                         Moving to a printer does not decrement stock — confirm loading an additional
                         spool (e.g., AMS/MMU).
                       </span>
-                    </label>
+                    </Checkbox>
                   )}
                 </div>
               )}
@@ -723,14 +694,14 @@ export function FilamentFormModal({
                   >
                     When new (g)
                   </label>
-                  <input
+                  <Input
                     id="filament-fresh"
                     type="number"
                     min={50}
                     max={50000}
                     value={freshWeightG}
                     onChange={(e) => setFreshWeightG(Math.max(0, Number(e.target.value)))}
-                    className="field w-full px-3 py-2 text-sm"
+                    className="w-full px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
@@ -740,32 +711,27 @@ export function FilamentFormModal({
                   >
                     Quantity
                   </label>
-                  <input
+                  <Input
                     id="filament-qty"
                     type="number"
                     min={1}
                     max={999}
                     value={quantity}
                     onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
-                    className="field w-full px-3 py-2 text-sm"
+                    className="w-full px-3 py-2 text-sm"
                   />
                 </div>
                 </div>
               <div className="mt-2.5 flex items-center gap-2">
                 <span className="text-2xs font-medium text-zinc-600">Diameter:</span>
                 {[1.75, 2.85].map((d) => (
-                  <button
+                  <Toggle
                     key={d}
-                    type="button"
-                    onClick={() => setDiameterMm(d)}
-                    className={`rounded-lg px-2.5 py-1 text-xs font-medium ${
-                      diameterMm === d
-                        ? 'bg-zinc-900 text-white'
-                        : 'bg-white text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-100'
-                    }`}
-                  >
+                    onChange={() => setDiameterMm(d)}
+                    isSelected={diameterMm === d} variant="outline" size="sm"
+                 >
                     {d} mm
-                  </button>
+                  </Toggle>
                 ))}
               </div>
             <div>
@@ -775,13 +741,13 @@ export function FilamentFormModal({
               >
                 Notes (print temps, drying, finish)
               </label>
-              <textarea
+              <Textarea
                 id="filament-notes"
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="e.g. Matte finish, dry 4h at 50°C, 210°C nozzle..."
-                className="field w-full px-3.5 py-2.5 text-sm"
+                className="w-full px-3.5 py-2.5 text-sm"
               />
             </div>
               </div>
@@ -796,29 +762,26 @@ export function FilamentFormModal({
 
           {/* Sticky Footer Actions */}
           <div className="mt-5 flex items-center justify-end gap-2.5 border-t border-zinc-200 pt-4">
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn"
-            >
+            <Button
+              onPress={onClose}
+              variant="outline"
+          >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              disabled={saving}
-              className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover disabled:opacity-60"
-            >
+              isDisabled={saving}>
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Check className="h-4 w-4" />
               )}
               {editingFilament ? 'Save changes' : 'Save spool'}
-            </button>
+            </Button>
           </div>
         </form>
       </div>
-    </dialog>
+    </Sheet>
   );
 }
 
@@ -836,19 +799,19 @@ function LocationPicker({
   const options = flattenLocationTree(buildLocationTree(locations));
   const defaultLocation = options.find((node) => node.path === DEFAULT_FILAMENT_LOCATION);
   return (
-    <select
+    <NativeSelect
       aria-label="Storage location"
       value={locationId}
       onChange={(e) => onChange(e.target.value)}
-      className="field w-full px-3.5 py-2.5 text-sm"
+      className="w-full" selectClassName="px-3.5 py-2.5 text-sm"
     >
-      <option value="">{defaultLocation ? 'Use the default location' : `Use default: ${DEFAULT_FILAMENT_LOCATION}`}</option>
-      {pending && !options.some((node) => node.id === pending.id) && <option value={pending.id}>{pending.name}</option>}
+      <NativeSelectOption value="">{defaultLocation ? 'Use the default location' : `Use default: ${DEFAULT_FILAMENT_LOCATION}`}</NativeSelectOption>
+      {pending && !options.some((node) => node.id === pending.id) && <NativeSelectOption value={pending.id}>{pending.name}</NativeSelectOption>}
       {options.map((node) => (
-        <option key={node.id} value={node.id}>
+        <NativeSelectOption key={node.id} value={node.id}>
           {node.path}{node.id === defaultLocation?.id ? ' (default)' : ''}
-        </option>
+        </NativeSelectOption>
       ))}
-    </select>
+    </NativeSelect>
   );
 }

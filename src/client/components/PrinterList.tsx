@@ -15,6 +15,7 @@ import { formatWeight } from '../lib/format';
 import { MaintenancePanel } from './MaintenancePanel';
 import { Tile } from './StockTiles';
 import { routeHref } from '../lib/route';
+import { Button } from './ui/button';
 
 const STATUS_BADGE: Record<PrinterStatus, { label: string; className: string }> = {
   active: { label: 'Active', className: 'bg-up-soft text-up before:bg-up' },
@@ -98,14 +99,13 @@ export function PrinterList({
           Snap a photo of your printers to track nozzle sizes, loaded filament spools, and
           recurring maintenance like nozzle changes, lubrication, and belt tension checks.
         </p>
-        <button
-          type="button"
-          onClick={onAddPrinter}
-          className="btn btn-ink mt-6"
-        >
+        <Button
+          onPress={onAddPrinter}
+          className="mt-6"
+      >
           <Plus className="h-4 w-4" />
           Add First Printer
-        </button>
+        </Button>
       </div>
     );
   }
@@ -113,14 +113,13 @@ export function PrinterList({
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={onAddPrinter}
-          className="btn btn-ink"
-        >
+        <Button
+          onPress={onAddPrinter}
+          
+      >
           <Plus className="h-4 w-4" />
           Add printer
-        </button>
+        </Button>
       </div>
       <section aria-label="Maintenance summary" className="grid grid-cols-1 gap-2.5 min-[520px]:grid-cols-3 sm:gap-3">
         <Tile variant="ink" delay={0} label="Printers" figure={String(printers.length)}
@@ -229,36 +228,31 @@ export function PrinterList({
                 {/* Printer actions */}
                 <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5 sm:border-t-0 sm:pt-0">
                   <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => onEditPrinter(printer)}
-                      className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-well hover:text-ink"
-                      aria-label={`Edit ${printer.name}`}
-                    >
+                    <Button
+                      onPress={() => onEditPrinter(printer)}
+                      variant="ghost" size="icon"
+                      aria-label={`Edit ${printer.name}`}>
                       <Edit3 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDeletePrinter(printer)}
-                      className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-down-soft hover:text-down"
-                      aria-label={`Delete ${printer.name}`}
-                    >
+                    </Button>
+                    <Button
+                      onPress={() => onDeletePrinter(printer)}
+                      variant="ghost" size="icon" className="hover:bg-down-soft hover:text-down"
+                      aria-label={`Delete ${printer.name}`}>
                       <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    </Button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() => toggleExpanded(printer)}
-                    className="btn min-h-9 px-3.5 text-xs"
-                  >
+                  <Button
+                    onPress={() => toggleExpanded(printer)}
+                    variant="outline" size="sm"
+                >
                     Maintenance ({printer.tasks.length})
                     {expanded ? (
                       <ChevronUp className="h-3.5 w-3.5" />
                     ) : (
                       <ChevronDown className="h-3.5 w-3.5" />
                     )}
-                  </button>
+                  </Button>
                 </div>
               </div>
 

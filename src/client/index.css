@@ -129,52 +129,6 @@
   box-shadow: 0 0 0 1px var(--color-line-strong) inset;
 }
 
-@utility field {
-  min-height: 40px;
-  border-radius: var(--radius-lg);
-  background: var(--color-glass);
-  box-shadow: 0 0 0 1px var(--color-line-strong) inset;
-  color: var(--color-ink);
-  &:focus, &:focus-visible {
-    outline: none;
-    box-shadow: 0 0 0 1.5px var(--color-ink) inset;
-  }
-}
-
-@utility btn {
-  display: inline-flex;
-  min-height: 40px;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  border-radius: 9999px;
-  padding-inline: 1rem;
-  font-size: 0.875rem;
-  font-weight: 600;
-  white-space: nowrap;
-  background: var(--color-glass);
-  box-shadow: 0 0 0 1px var(--color-line-strong) inset;
-  color: var(--color-ink);
-  transition: background-color 0.2s var(--ease-expo), transform 0.2s var(--ease-expo);
-  &:hover { background: #fff; }
-  &:active { transform: scale(0.98); }
-  &:disabled { opacity: 0.5; pointer-events: none; }
-}
-
-@utility btn-ink {
-  background: var(--color-ink);
-  color: #f6f6f4;
-  box-shadow: none;
-  &:hover { background: var(--color-primary-hover); }
-}
-
-@utility btn-danger {
-  background: var(--color-danger);
-  color: #fff;
-  box-shadow: none;
-  &:hover { background: var(--color-red-800); }
-}
-
 @utility well {
   background: var(--color-well);
 }

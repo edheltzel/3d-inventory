@@ -10,7 +10,10 @@ import {
   type ImportField,
 } from '../../shared/import';
 import { api } from '../lib/api';
-import { Sheet } from './ui/Sheet';
+import { Sheet } from './ui/sheet';
+import { Textarea } from './ui/textarea';
+import { NativeSelect, NativeSelectOption } from './ui/native-select';
+import { Button } from './ui/button';
 
 interface ImportListModalProps {
   open: boolean;
@@ -64,12 +67,12 @@ export function ImportListModal({ open, onClose, onImported }: ImportListModalPr
           <h2 className="inline-flex items-center gap-2 text-base font-semibold text-zinc-900">
             <FileSpreadsheet className="h-4 w-4" /> Import a list
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100">
+          <Button onPress={onClose} aria-label="Close" variant="ghost" size="icon-sm">
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
         <div className="flex-1 space-y-4 overflow-y-auto px-5 py-4">
-          <textarea
+          <Textarea
             value={text}
             onChange={(e) => {
               setText(e.target.value);
@@ -77,25 +80,25 @@ export function ImportListModal({ open, onClose, onImported }: ImportListModalPr
             }}
             rows={6}
             placeholder={'Brand,Color,Material,Weight,Location\nHatchbox,Black,PLA,1000,Workshop / Shelf 1'}
-            className="field w-full px-3 py-2.5 font-mono text-xs"
+            className="w-full px-3 py-2.5 font-mono text-xs"
           />
           {table.headers.length > 0 && (
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               {IMPORT_FIELDS.map((field) => (
                 <label key={field} className="text-xs font-medium text-zinc-600">
                   {IMPORT_FIELD_LABELS[field]}
-                  <select
+                  <NativeSelect
                     value={activeMap[field] ?? NONE}
                     onChange={(e) => setField(field, e.target.value)}
-                    className="field mt-1 w-full px-2 py-2 text-sm"
+                    className="mt-1 w-full" selectClassName="px-2 py-2 text-sm"
                   >
-                    <option value={NONE}>Skip</option>
+                    <NativeSelectOption value={NONE}>Skip</NativeSelectOption>
                     {table.headers.map((header, index) => (
-                      <option key={`${header}-${index}`} value={index}>
+                      <NativeSelectOption key={`${header}-${index}`} value={index}>
                         {header || `Column ${index + 1}`}
-                      </option>
+                      </NativeSelectOption>
                     ))}
-                  </select>
+                  </NativeSelect>
                 </label>
               ))}
             </div>
@@ -124,15 +127,13 @@ export function ImportListModal({ open, onClose, onImported }: ImportListModalPr
           {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs text-red-700">{error}</p>}
         </div>
         <div className="border-t border-zinc-200 px-5 py-4">
-          <button
-            type="button"
-            onClick={() => void commit()}
-            disabled={importing || ready.length === 0}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-          >
+          <Button
+            onPress={() => void commit()}
+            isDisabled={importing || ready.length === 0}
+            className="w-full">
             {importing && <Loader2 className="h-4 w-4 animate-spin" />}
             Import {ready.length || ''} {ready.length === 1 ? 'spool' : 'spools'}
-          </button>
+          </Button>
         </div>
     </Sheet>
   );

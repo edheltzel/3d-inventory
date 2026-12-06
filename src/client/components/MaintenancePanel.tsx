@@ -17,6 +17,9 @@ import type { MaintenanceTask, PrinterWithDetails } from '../../shared/types';
 import { api } from '../lib/api';
 import { formatRelativeDue, formatShortDate, todayLocalIsoDate } from '../lib/format';
 import { useConfirm } from './ui/useConfirm';
+import { Input } from './ui/input';
+import { Button } from './ui/button';
+import { Toggle } from './ui/toggle';
 
 const TASK_PRESETS = [
   { title: 'Nozzle change / inspection', category: 'nozzle', intervalDays: 90 },
@@ -203,26 +206,19 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
         </div>
 
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowHistory((v) => !v)}
-            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-medium ${
-              showHistory
-                ? 'border-zinc-900 bg-zinc-900 text-white'
-                : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
-            }`}
-          >
+          <Toggle
+            onChange={() => setShowHistory((v) => !v)}
+            isSelected={showHistory} variant="outline" size="sm"
+         >
             <History className="h-3.5 w-3.5" />
             History ({printer.history.length})
-          </button>
-          <button
-            type="button"
-            onClick={openAddTask}
-            className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover"
-          >
+          </Toggle>
+          <Button
+            onPress={openAddTask}
+            size="sm">
             <Plus className="h-3.5 w-3.5" />
             Add Task
-          </button>
+          </Button>
         </div>
       </div>
 
@@ -242,17 +238,15 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
             <span className="text-xs font-semibold text-zinc-900">
               {editingTask ? 'Edit Maintenance Task' : 'New Maintenance Task'}
             </span>
-            <button
-              type="button"
-              onClick={() => {
+            <Button
+              onPress={() => {
                 setShowTaskForm(false);
                 setEditingTask(null);
               }}
-              className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
-              aria-label="Close task form"
-            >
+              variant="ghost" size="icon-xs"
+              aria-label="Close task form">
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
 
           {!editingTask && (
@@ -274,13 +268,13 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
             <label className="mb-1 block text-2xs font-semibold text-zinc-700">
               Task Title *
             </label>
-            <input
+            <Input
               type="text"
               required
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Swap 0.4mm nozzle, lubricate Z lead screw..."
-              className="field w-full px-3 py-2 text-sm"
+              className="w-full px-3 py-2 text-sm"
             />
           </div>
 
@@ -289,12 +283,12 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
               <label className="mb-1 block text-2xs font-semibold text-zinc-700">
                 Due Date *
               </label>
-              <input
+              <Input
                 type="date"
                 required
                 value={dueDate}
                 onChange={(e) => setDueDate(e.target.value)}
-                className="field w-full px-3 py-2 text-sm"
+                className="w-full px-3 py-2 text-sm"
               />
             </div>
 
@@ -303,24 +297,18 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                 Schedule Type
               </label>
               <div className="grid grid-cols-2 rounded-xl border border-zinc-300 bg-zinc-50 p-0.5 text-xs font-medium">
-                <button
-                  type="button"
-                  onClick={() => setIsRecurring(true)}
-                  className={`rounded-lg py-1.5 ${
-                    isRecurring ? 'bg-white text-zinc-900 shadow-2xs' : 'text-zinc-500'
-                  }`}
-                >
+                <Toggle
+                  onChange={() => setIsRecurring(true)}
+                  isSelected={isRecurring}
+               >
                   Recurring
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setIsRecurring(false)}
-                  className={`rounded-lg py-1.5 ${
-                    !isRecurring ? 'bg-white text-zinc-900 shadow-2xs' : 'text-zinc-500'
-                  }`}
-                >
+                </Toggle>
+                <Toggle
+                  onChange={() => setIsRecurring(false)}
+                  isSelected={!isRecurring}
+               >
                   One-off
-                </button>
+                </Toggle>
               </div>
             </div>
 
@@ -329,13 +317,13 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                 <label className="mb-1 block text-2xs font-semibold text-zinc-700">
                   Repeat Every (days)
                 </label>
-                <input
+                <Input
                   type="number"
                   min={1}
                   max={3650}
                   value={intervalDays}
                   onChange={(e) => setIntervalDays(Math.max(1, Number(e.target.value)))}
-                  className="field w-full px-3 py-2 text-sm"
+                  className="w-full px-3 py-2 text-sm"
                 />
               </div>
             )}
@@ -345,34 +333,32 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
             <label className="mb-1 block text-2xs font-semibold text-zinc-700">
               Checklist / Notes
             </label>
-            <input
+            <Input
               type="text"
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="Tools, torque specs, lube type..."
-              className="field w-full px-3 py-2 text-sm"
+              className="w-full px-3 py-2 text-sm"
             />
           </div>
 
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => {
+            <Button
+              onPress={() => {
                 setShowTaskForm(false);
                 setEditingTask(null);
               }}
-              className="btn min-h-9 px-3 text-xs"
-            >
+              variant="outline" size="sm"
+          >
               Cancel
-            </button>
-            <button
+            </Button>
+            <Button
               type="submit"
-              disabled={savingTask}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-zinc-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-zinc-800 disabled:opacity-60"
-            >
+              isDisabled={savingTask}
+              size="sm">
               {savingTask && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
               {editingTask ? 'Save Task' : 'Schedule Task'}
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -387,14 +373,12 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
             <p className="text-xs font-semibold text-emerald-950">
               Mark complete: {completingTask.title}
             </p>
-            <button
-              type="button"
-              onClick={() => setCompletingTask(null)}
-              className="rounded-lg p-1 text-emerald-700 hover:bg-emerald-100"
-              aria-label="Cancel completion"
-            >
+            <Button
+              onPress={() => setCompletingTask(null)}
+              variant="ghost" size="icon-xs"
+              aria-label="Cancel completion">
               <X className="h-4 w-4" />
-            </button>
+            </Button>
           </div>
           <p className="text-2xs text-emerald-800">
             {completingTask.intervalDays
@@ -416,18 +400,17 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
             >
               Cancel
             </button>
-            <button
+            <Button
               type="submit"
-              disabled={submittingComplete}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-60"
-            >
+              isDisabled={submittingComplete}
+              size="sm">
               {submittingComplete ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
                 <CheckCircle2 className="h-3.5 w-3.5" />
               )}
               Log Completed
-            </button>
+            </Button>
           </div>
         </form>
       )}
@@ -487,34 +470,28 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
 
               <div className="flex items-center justify-end gap-1.5">
                 {task.status !== 'completed' && (
-                  <button
-                    type="button"
-                    onClick={() => {
+                  <Button
+                    onPress={() => {
                       setCompletingTask(task);
                       setCompletionNotes('');
                     }}
-                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700"
-                  >
+                    size="sm">
                     <CheckCircle2 className="h-3.5 w-3.5" />
                     Complete
-                  </button>
+                  </Button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => openEditTask(task)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
-                  aria-label={`Edit task ${task.title}`}
-                >
+                <Button
+                  onPress={() => openEditTask(task)}
+                  variant="outline" size="icon-xs"
+                  aria-label={`Edit task ${task.title}`}>
                   <Edit3 className="h-3.5 w-3.5" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => void handleDeleteTask(task)}
-                  className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
-                  aria-label={`Delete task ${task.title}`}
-                >
+                </Button>
+                <Button
+                  onPress={() => void handleDeleteTask(task)}
+                  variant="outline" size="icon-xs"
+                  aria-label={`Delete task ${task.title}`}>
                   <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                </Button>
               </div>
             </div>
           ))}

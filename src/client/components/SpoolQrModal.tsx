@@ -3,7 +3,8 @@ import QRCode from 'qrcode';
 import { Download, QrCode, X } from 'lucide-react';
 import type { Filament, SpoolQrPayload } from '../../shared/types';
 import { formatWeight } from '../lib/format';
-import { Sheet } from './ui/Sheet';
+import { Sheet } from './ui/sheet';
+import { Button } from './ui/button';
 
 interface SpoolQrModalProps {
   filament: Filament | null;
@@ -51,14 +52,12 @@ export function SpoolQrModal({ filament, onClose }: SpoolQrModalProps) {
             <QrCode className="h-4 w-4 text-primary" />
             <h2 className="text-sm font-semibold text-zinc-900">Spool QR Label</h2>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100"
-            aria-label="Close QR modal"
-          >
+          <Button
+            onPress={onClose}
+            variant="ghost" size="icon-xs"
+            aria-label="Close QR modal">
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
 
         <div className="p-5 text-center">
@@ -97,13 +96,12 @@ export function SpoolQrModal({ filament, onClose }: SpoolQrModalProps) {
                 Download PNG
               </a>
             )}
-            <button
-              type="button"
-              onClick={onClose}
-              className="btn"
-            >
+            <Button
+              onPress={onClose}
+              variant="outline"
+          >
               Done
-            </button>
+            </Button>
           </div>
         </div>
     </Sheet>

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react';
 import { AlertTriangle } from 'lucide-react';
-import { Sheet } from './Sheet';
+import { Button } from './button';
+import { Sheet, SheetTitle } from './sheet';
 
 interface ConfirmRequest {
   title: string;
@@ -28,17 +29,17 @@ export function useConfirm() {
           <AlertTriangle size={18} />
         </span>
         <div className="min-w-0">
-          <h2 id={titleId} className="text-base font-semibold">{request.title}</h2>
+          <SheetTitle id={titleId} className="text-base tracking-normal">{request.title}</SheetTitle>
           <p className="mt-1 text-sm text-muted-foreground">{request.body}</p>
         </div>
       </div>
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-        <button type="button" autoFocus className="btn" onClick={() => settle(false)}>
+        <Button variant="outline" autoFocus onPress={() => settle(false)}>
           Cancel
-        </button>
-        <button type="button" className="btn btn-danger" onClick={() => settle(true)}>
+        </Button>
+        <Button variant="destructive" onPress={() => settle(true)}>
           {request.action}
-        </button>
+        </Button>
       </div>
     </Sheet>
   );
