@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Camera,
@@ -23,10 +23,12 @@ import { findNearestFilamentColor, normalizeHexColor } from '../../shared/colors
 import {
   buildLocationTree,
   flattenLocationTree,
+  DEFAULT_FILAMENT_LOCATION,
   type StorageLocation,
 } from '../../shared/locations';
 import type { BarcodeMatch } from '../../shared/barcode';
 import { api } from '../lib/api';
+import { LocationManager } from './LocationManager';
 
 const POPULAR_BRANDS = [
   'Bambu Lab',
@@ -53,6 +55,9 @@ interface FilamentFormModalProps {
   barcodeMatch: BarcodeMatch | null;
   printers: PrinterWithDetails[];
   locations: StorageLocation[];
+  initialLocationId: string;
+  onLocationsChanged: () => void;
+  onLocationToast: (message: string) => void;
   onClose: () => void;
   onRetakePhoto: () => void;
   onSaved: (filament: Filament, isEdit: boolean) => void;
@@ -65,6 +70,9 @@ export function FilamentFormModal({
   barcodeMatch,
   printers,
   locations,
+  initialLocationId,
+  onLocationsChanged,
+  onLocationToast,
   onClose,
   onRetakePhoto,
   onSaved,
@@ -79,6 +87,8 @@ export function FilamentFormModal({
   const [diameterMm, setDiameterMm] = useState(1.75);
   const [locationMode, setLocationMode] = useState<'storage' | 'printer'>('storage');
   const [location, setLocation] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [newLocation, setNewLocation] = useState<StorageLocation | null>(null);
   const [locationId, setLocationId] = useState<string>('');
   const [printerId, setPrinterId] = useState<string>('');
   const [confirmOccupiedPrinter, setConfirmOccupiedPrinter] = useState(false);
@@ -94,6 +104,18 @@ export function FilamentFormModal({
   const [sourced, setSourced] = useState<FilamentSourcedData | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const element = dialog.current;
+    element?.showModal();
+    setNewLocation(null);
+    return () => element?.close();
+  }, [open]);
+
+  useEffect(() => {
+    if (newLocation && locations.some((entry) => entry.id === newLocation.id)) setNewLocation(null);
+  }, [locations, newLocation]);
 
   useEffect(() => {
     if (!open) return;
@@ -134,7 +156,7 @@ export function FilamentFormModal({
       setDiameterMm(d.diameterMm ?? 1.75);
       setLocationMode('storage');
       setLocation('');
-      setLocationId('');
+      setLocationId(initialLocationId);
       setPrinterId('');
       setNotes(d.notes || '');
       setExistingPhotoUrl(null);
@@ -182,7 +204,7 @@ export function FilamentFormModal({
       setDiameterMm(barcodeMatch.diameterMm ?? 1.75);
       setLocationMode('storage');
       setLocation('');
-      setLocationId('');
+      setLocationId(initialLocationId);
       setPrinterId('');
       setNotes('');
       setExistingPhotoUrl(null);
@@ -216,7 +238,7 @@ export function FilamentFormModal({
       setDiameterMm(1.75);
       setLocationMode('storage');
       setLocation('');
-      setLocationId('');
+      setLocationId(initialLocationId);
       setPrinterId('');
       setNotes('');
       setExistingPhotoUrl(null);
@@ -226,7 +248,7 @@ export function FilamentFormModal({
       setNotice(null);
       setDetectionBanner(null);
     }
-  }, [open, editingFilament, captureDraft, barcodeMatch]);
+  }, [open, editingFilament, captureDraft, barcodeMatch, initialLocationId]);
 
   if (!open) return null;
 
@@ -269,6 +291,12 @@ export function FilamentFormModal({
       return;
     }
 
+    const chosen = locations.find((entry) => entry.id === locationId) ?? (newLocation?.id === locationId ? newLocation : undefined);
+    if (locationMode === 'storage' && locationId && !chosen) {
+      setError('That location is no longer available. Choose another location.');
+      return;
+    }
+
     setSaving(true);
     try {
       let finalPhotoUrl = existingPhotoUrl;
@@ -277,12 +305,10 @@ export function FilamentFormModal({
         finalPhotoUrl = uploaded.photoUrl;
       }
 
-      const storageLocations = flattenLocationTree(buildLocationTree(locations));
-      const chosen = storageLocations.find((node) => node.id === locationId) ?? null;
       const resolvedLocation =
         locationMode === 'printer' && selectedPrinter
           ? selectedPrinter.name
-          : chosen?.path || (!editingFilament?.locationId && !editingFilament?.printerId ? location.trim() : '') || undefined;
+          : (!chosen && !editingFilament?.locationId && !editingFilament?.printerId ? location.trim() : '') || undefined;
 
       const payload: FilamentInput = {
         brand: brand.trim(),
@@ -315,17 +341,14 @@ export function FilamentFormModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={editingFilament ? 'Edit filament spool' : 'Review and save filament'}
-    >
-      <div className="flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl">
+    <dialog ref={dialog} aria-labelledby="spool-editor-title"
+      className="fixed inset-x-0 bottom-0 top-auto mx-auto max-h-[94dvh] w-full max-w-xl bg-transparent p-0 backdrop:bg-zinc-950/55 sm:inset-y-0 sm:my-auto sm:w-[calc(100%-2rem)]"
+      onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}>
+      <div className="flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div>
-            <h2 className="text-base font-semibold text-zinc-900">
+            <h2 id="spool-editor-title" className="text-xl font-semibold tracking-tight text-zinc-900">
               {editingFilament
                 ? 'Edit Filament Spool'
                 : captureDraft
@@ -333,13 +356,13 @@ export function FilamentFormModal({
                   : 'Add Filament Spool'}
             </h2>
             <p className="text-xs text-zinc-500">
-              Fast workshop entry — tweak any field before saving
+              Check the spool label for brand, color, and material.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+            className="flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
             aria-label="Close form"
           >
             <X className="h-5 w-5" />
@@ -347,7 +370,7 @@ export function FilamentFormModal({
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto px-5 py-4">
+        <form onSubmit={handleSubmit} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 sm:px-5">
           <div className="space-y-4">
             {/* AI / Fallback Notice */}
             {detectionBanner && (
@@ -387,7 +410,7 @@ export function FilamentFormModal({
                 <p className="text-xs font-semibold text-zinc-900">
                   {previewImageSrc ? 'Spool photo attached' : 'No spool photo yet'}
                 </p>
-                <p className="mt-0.5 text-[11px] text-zinc-500">
+                <p className="mt-0.5 text-2xs text-zinc-500">
                   {notice
                     ? 'Swatch extracted from photo center.'
                     : 'Attach or retake a photo to auto-fill color & label.'}
@@ -432,7 +455,7 @@ export function FilamentFormModal({
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
                 placeholder="e.g. Bambu Lab, Polymaker, Prusament..."
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {POPULAR_BRANDS.map((b) => (
@@ -440,7 +463,7 @@ export function FilamentFormModal({
                     key={b}
                     type="button"
                     onClick={() => setBrand(b)}
-                    className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                    className={`rounded-full px-2.5 py-1 text-2xs font-medium transition-colors ${
                       brand.toLowerCase() === b.toLowerCase()
                         ? 'bg-zinc-900 text-white'
                         : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
@@ -468,7 +491,7 @@ export function FilamentFormModal({
                   value={colorName}
                   onChange={(e) => setColorName(e.target.value)}
                   placeholder="e.g. Matte Terracotta"
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                 />
               </div>
               <div>
@@ -499,7 +522,7 @@ export function FilamentFormModal({
                     onChange={(e) => setColorHex(e.target.value)}
                     onBlur={() => setColorHex(normalizeHexColor(colorHex, '#6B7280'))}
                     placeholder="#EA580C"
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 font-mono text-sm text-zinc-900 uppercase outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 font-mono text-sm text-zinc-900 uppercase outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
                   />
                 </div>
               </div>
@@ -518,7 +541,7 @@ export function FilamentFormModal({
                     onClick={() => setMaterial(mat)}
                     className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                       material === mat
-                        ? 'bg-orange-600 text-white shadow-xs'
+                        ? 'bg-accent text-white shadow-xs'
                         : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
                     }`}
                   >
@@ -528,11 +551,11 @@ export function FilamentFormModal({
               </div>
             </div>
 
-            {/* Weight & Quantity */}
+            {/* Weight */}
             <div className="rounded-2xl border border-zinc-200 bg-zinc-50/80 p-3.5">
               <div className="mb-2 flex items-center justify-between">
                 <span className="text-xs font-semibold text-zinc-700">
-                  Spool Weight & Remaining Estimate
+                  Spool size and what’s left
                 </span>
                 <div className="flex gap-1">
                   {WEIGHT_PRESETS.map((w) => (
@@ -545,7 +568,7 @@ export function FilamentFormModal({
                           setRemainingWeightG(w);
                         }
                       }}
-                      className={`rounded-md px-1.5 py-0.5 text-[11px] font-medium ${
+                      className={`rounded-lg px-1.5 py-0.5 text-2xs font-medium ${
                         freshWeightG === w
                           ? 'bg-zinc-900 text-white'
                           : 'bg-white text-zinc-600 ring-1 ring-zinc-200 hover:bg-zinc-100'
@@ -557,13 +580,13 @@ export function FilamentFormModal({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid gap-2.5">
                 <div>
                   <label
                     htmlFor="filament-remaining"
-                    className="mb-1 block text-[11px] font-medium text-zinc-600"
+                    className="mb-1 block text-2xs font-medium text-zinc-600"
                   >
-                    Remaining (g)
+                    Left on spool (g)
                   </label>
                   <input
                     id="filament-remaining"
@@ -572,15 +595,120 @@ export function FilamentFormModal({
                     max={50000}
                     value={remainingWeightG}
                     onChange={(e) => setRemainingWeightG(Math.max(0, Number(e.target.value)))}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-orange-500"
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
                   />
                 </div>
+              </div>
+            </div>
+
+            {/* Storage Location or Mounted Printer */}
+            <div>
+              <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-zinc-800">Where is this spool?</span>
+                {printers.length > 0 && (
+                  <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-2xs font-medium">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocationMode('storage');
+                        setPrinterId('');
+                      }}
+                      className={`rounded-lg px-2.5 py-1 ${
+                        locationMode === 'storage'
+                          ? 'bg-white text-zinc-900 shadow-xs'
+                          : 'text-zinc-600'
+                      }`}
+                    >
+                      In storage
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocationMode('printer');
+                        if (!printerId && printers[0]) {
+                          setPrinterId(printers[0].id);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 ${
+                        locationMode === 'printer'
+                          ? 'bg-white text-zinc-900 shadow-xs'
+                          : 'text-zinc-600'
+                      }`}
+                    >
+                      <Printer className="h-3 w-3" />
+                      On a printer
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {locationMode === 'storage' ? (
+                <div className="grid gap-2">
+                    <LocationPicker locations={locations} locationId={locationId} onChange={setLocationId} pending={newLocation} />
+                    <details className="rounded-lg border border-zinc-200 bg-zinc-50 px-3">
+                      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-zinc-800">Manage storage locations</summary>
+                      <p className="mb-3 text-sm text-zinc-600">Location changes save immediately. Your spool draft stays here.</p>
+                      <div className="pb-3">
+                        <LocationManager locations={locations} onChanged={onLocationsChanged} onToast={onLocationToast} onSelect={(entry) => {
+                          setNewLocation(entry);
+                          setLocationId(entry.id);
+                        }} />
+                      </div>
+                    </details>
+                  </div>
+              ) : (
+                <div className="space-y-2">
+                  <select
+                    value={printerId}
+                    onChange={(e) => {
+                      setPrinterId(e.target.value);
+                      setConfirmOccupiedPrinter(false);
+                    }}
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
+                  >
+                    <option value="">Select a printer...</option>
+                    {printers.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} ({p.mountedFilaments.length} loaded)
+                      </option>
+                    ))}
+                  </select>
+                  {otherMountedOnPrinter.length > 0 && (
+                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
+                      <input
+                        type="checkbox"
+                        checked={confirmOccupiedPrinter}
+                        onChange={(e) => setConfirmOccupiedPrinter(e.target.checked)}
+                        className="mt-0.5 h-4 w-4 rounded border-amber-400 text-accent focus:ring-accent"
+                      />
+                      <span>
+                        <AlertTriangle className="mr-1 inline h-3.5 w-3.5 text-amber-600" />
+                        <strong>{selectedPrinter?.name}</strong> already holds{' '}
+                        {otherMountedOnPrinter.map((f) => `${f.brand} ${f.colorName}`).join(', ')}.
+                        Moving to a printer does not decrement stock — confirm loading an additional
+                        spool (e.g., AMS/MMU).
+                      </span>
+                    </label>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <details className="group rounded-2xl border border-zinc-200 px-3.5">
+              <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-3 py-3 text-sm font-semibold text-zinc-800">
+                More details
+                <span className="truncate text-xs font-normal text-zinc-600">
+                  {freshWeightG >= 1000 ? `${freshWeightG / 1000} kg` : `${freshWeightG} g`} new · {quantity} {quantity === 1 ? 'spool' : 'spools'} · {diameterMm} mm{notes.trim() ? ' · notes' : ''}
+                </span>
+              </summary>
+              <div className="grid gap-3 pb-3.5">
+                <div className="grid grid-cols-2 gap-2.5">
                 <div>
                   <label
                     htmlFor="filament-fresh"
-                    className="mb-1 block text-[11px] font-medium text-zinc-600"
+                    className="mb-1 block text-2xs font-medium text-zinc-600"
                   >
-                    Fresh Weight (g)
+                    When new (g)
                   </label>
                   <input
                     id="filament-fresh"
@@ -589,13 +717,13 @@ export function FilamentFormModal({
                     max={50000}
                     value={freshWeightG}
                     onChange={(e) => setFreshWeightG(Math.max(0, Number(e.target.value)))}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-orange-500"
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor="filament-qty"
-                    className="mb-1 block text-[11px] font-medium text-zinc-600"
+                    className="mb-1 block text-2xs font-medium text-zinc-600"
                   >
                     Quantity
                   </label>
@@ -606,13 +734,12 @@ export function FilamentFormModal({
                     max={999}
                     value={quantity}
                     onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-orange-500"
+                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
                   />
                 </div>
-              </div>
-
+                </div>
               <div className="mt-2.5 flex items-center gap-2">
-                <span className="text-[11px] font-medium text-zinc-600">Diameter:</span>
+                <span className="text-2xs font-medium text-zinc-600">Diameter:</span>
                 {[1.75, 2.85].map((d) => (
                   <button
                     key={d}
@@ -628,90 +755,6 @@ export function FilamentFormModal({
                   </button>
                 ))}
               </div>
-            </div>
-
-            {/* Storage Location or Mounted Printer */}
-            <div>
-              <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-xs font-semibold text-zinc-700">Where does it live?</span>
-                {printers.length > 0 && (
-                  <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-[11px] font-medium">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLocationMode('storage');
-                        setPrinterId('');
-                      }}
-                      className={`rounded-md px-2.5 py-1 ${
-                        locationMode === 'storage'
-                          ? 'bg-white text-zinc-900 shadow-xs'
-                          : 'text-zinc-600'
-                      }`}
-                    >
-                      Storage Bin
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setLocationMode('printer');
-                        if (!printerId && printers[0]) {
-                          setPrinterId(printers[0].id);
-                        }
-                      }}
-                      className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 ${
-                        locationMode === 'printer'
-                          ? 'bg-white text-zinc-900 shadow-xs'
-                          : 'text-zinc-600'
-                      }`}
-                    >
-                      <Printer className="h-3 w-3" />
-                      On Printer
-                    </button>
-                  </div>
-                )}
-              </div>
-
-              {locationMode === 'storage' ? (
-                <LocationPicker locations={locations} locationId={locationId} onChange={setLocationId} />
-              ) : (
-                <div className="space-y-2">
-                  <select
-                    value={printerId}
-                    onChange={(e) => {
-                      setPrinterId(e.target.value);
-                      setConfirmOccupiedPrinter(false);
-                    }}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500"
-                  >
-                    <option value="">Select a printer...</option>
-                    {printers.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.name} ({p.mountedFilaments.length} loaded)
-                      </option>
-                    ))}
-                  </select>
-                  {otherMountedOnPrinter.length > 0 && (
-                    <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950">
-                      <input
-                        type="checkbox"
-                        checked={confirmOccupiedPrinter}
-                        onChange={(e) => setConfirmOccupiedPrinter(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-amber-400 text-orange-600 focus:ring-orange-500"
-                      />
-                      <span>
-                        <AlertTriangle className="mr-1 inline h-3.5 w-3.5 text-amber-600" />
-                        <strong>{selectedPrinter?.name}</strong> already holds{' '}
-                        {otherMountedOnPrinter.map((f) => `${f.brand} ${f.colorName}`).join(', ')}.
-                        Moving to a printer does not decrement stock — confirm loading an additional
-                        spool (e.g., AMS/MMU).
-                      </span>
-                    </label>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Notes */}
             <div>
               <label
                 htmlFor="filament-notes"
@@ -725,9 +768,11 @@ export function FilamentFormModal({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="e.g. Matte finish, dry 4h at 50°C, 210°C nozzle..."
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
             </div>
+              </div>
+            </details>
 
             {error && (
               <div className="rounded-xl border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs font-medium text-red-700">
@@ -748,19 +793,19 @@ export function FilamentFormModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-orange-700 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover disabled:opacity-60"
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <Check className="h-4 w-4" />
               )}
-              {editingFilament ? 'Save Changes' : 'Save Spool'}
+              {editingFilament ? 'Save changes' : 'Save spool'}
             </button>
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }
 
@@ -768,29 +813,27 @@ function LocationPicker({
   locations,
   locationId,
   onChange,
+  pending,
 }: {
   locations: StorageLocation[];
   locationId: string;
   onChange: (id: string) => void;
+  pending: StorageLocation | null;
 }) {
   const options = flattenLocationTree(buildLocationTree(locations));
-  if (options.length === 0) {
-    return (
-      <p className="rounded-xl bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-500">
-        New spools use Workshop / Shelf 1 / Bin 1. Add alternatives under Locations.
-      </p>
-    );
-  }
+  const defaultLocation = options.find((node) => node.path === DEFAULT_FILAMENT_LOCATION);
   return (
     <select
+      aria-label="Storage location"
       value={locationId}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500"
+      className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
     >
-      <option value="">Use default location</option>
+      <option value="">{defaultLocation ? 'Use the default location' : `Use default: ${DEFAULT_FILAMENT_LOCATION}`}</option>
+      {pending && !options.some((node) => node.id === pending.id) && <option value={pending.id}>{pending.name}</option>}
       {options.map((node) => (
         <option key={node.id} value={node.id}>
-          {node.path}
+          {node.path}{node.id === defaultLocation?.id ? ' (default)' : ''}
         </option>
       ))}
     </select>

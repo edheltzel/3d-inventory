@@ -1,4 +1,4 @@
-import type { BarcodeMatch } from '../../shared/barcode';
+import type { BarcodeMatch, OfdRefreshInterval } from '../../shared/barcode';
 import type { ImportColumnMap, ImportDraftRow, ParsedTable } from '../../shared/import';
 import type { StorageLocation, StorageLocationInput } from '../../shared/locations';
 import type {
@@ -111,7 +111,7 @@ export const api = {
     return res.filament;
   },
 
-  async lookupBarcode(code: string, signal?: AbortSignal): Promise<{
+  async lookupBarcode(code: string, cadence: OfdRefreshInterval, signal?: AbortSignal): Promise<{
     matches: BarcodeMatch[];
     indexVersion: string | null;
   }> {
@@ -119,7 +119,7 @@ export const api = {
       method: 'POST',
       signal,
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ code }),
+      body: JSON.stringify({ code, cadence }),
     });
   },
 
