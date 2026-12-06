@@ -232,7 +232,7 @@ export function App() {
         <main className="mx-auto max-w-[1320px] px-4 pt-5 pb-[120px] sm:px-6 lg:pt-8 lg:pr-8 lg:pb-16 lg:pl-28">
           <div className="mb-6 space-y-1.5 animate-land lg:mb-8">
             <h1 className="text-[28px] leading-[1.1] font-semibold tracking-[-0.025em] sm:text-[38px]">{activeTab === 'filaments' ? 'Filament inventory' : activeTab === 'locations' ? 'Storage locations' : 'Printers'}</h1>
-            <p className="text-[15px] text-muted">{activeTab === 'filaments' ? 'See what you have, how much is left, and where it’s stored.' : activeTab === 'locations' ? 'Organize the places where you keep your spools.' : 'Manage your printers and see what maintenance is due.'}</p>
+            <p className="text-[15px] text-muted-foreground">{activeTab === 'filaments' ? 'See what you have, how much is left, and where it’s stored.' : activeTab === 'locations' ? 'Organize the places where you keep your spools.' : 'Manage your printers and see what maintenance is due.'}</p>
           </div>
           {missingSpool && (
             <p role="alert" className="mb-4 rounded-2xl bg-warn-soft px-4 py-3 text-sm text-warn">

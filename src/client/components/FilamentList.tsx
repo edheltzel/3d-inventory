@@ -368,7 +368,7 @@ export function FilamentList({
                   {/* Identity */}
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-2">
-                      <p className="truncate text-xs font-medium text-muted">
+                      <p className="truncate text-xs font-medium text-muted-foreground">
                         {filament.brand}
                       </p>
                       <span className="shrink-0 rounded-full bg-well px-2 py-0.5 text-2xs font-semibold text-ink">
@@ -381,14 +381,14 @@ export function FilamentList({
                     </h3>
 
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1.5 rounded-full bg-well px-2 py-0.5 text-2xs font-semibold text-muted">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-well px-2 py-0.5 text-2xs font-semibold text-muted-foreground">
                         <span
                           className="h-2.5 w-2.5 rounded-full border border-black/15"
                           style={{ backgroundColor: filament.colorHex }}
                         />
                         <span className="font-mono">{filament.colorHex}</span>
                       </span>
-                      <span className="text-2xs text-muted">
+                      <span className="text-2xs text-muted-foreground">
                         {filament.diameterMm}mm
                       </span>
                       {filament.source === 'ai_vision' && (
@@ -416,13 +416,13 @@ export function FilamentList({
                     <div className="flex items-center justify-between text-xs">
                       <span className="font-semibold text-zinc-800">
                         {formatWeight(filament.remainingWeightG)}{' '}
-                        <span className="font-normal text-muted">
+                        <span className="font-normal text-muted-foreground">
                           / {formatWeight(filament.freshWeightG)}
                         </span>
                       </span>
                       <span
                         className={`text-2xs font-semibold ${
-                          isLow ? 'text-stock-low' : 'text-muted'
+                          isLow ? 'text-stock-low' : 'text-muted-foreground'
                         }`}
                       >
                         {pct}%{isLow ? ' · Low' : ''}
@@ -494,7 +494,7 @@ export function FilamentList({
                     <button
                       type="button"
                       onClick={() => onEdit(filament)}
-                      className="grid size-10 place-items-center rounded-full text-muted hover:bg-well hover:text-ink"
+                      className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-well hover:text-ink"
                       aria-label={`Edit ${filament.brand} ${filament.colorName}`}
                     >
                       <Edit3 className="h-3.5 w-3.5" />
@@ -502,7 +502,7 @@ export function FilamentList({
                     <button
                       type="button"
                       onClick={() => onDelete(filament)}
-                      className="grid size-10 place-items-center rounded-full text-muted hover:bg-down-soft hover:text-down"
+                      className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-down-soft hover:text-down"
                       aria-label={`Delete ${filament.brand} ${filament.colorName}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />

@@ -363,7 +363,7 @@ export function FilamentFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="grid size-11 place-items-center rounded-full text-muted hover:bg-well hover:text-ink"
+            className="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-well hover:text-ink"
             aria-label="Close form"
           >
             <X className="h-5 w-5" />
@@ -492,7 +492,7 @@ export function FilamentFormModal({
                     onClick={() => setMaterial(mat)}
                     className={`rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors ${
                       material === mat
-                        ? 'bg-accent text-white shadow-xs'
+                        ? 'bg-primary text-white shadow-xs'
                         : 'border border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
                     }`}
                   >
@@ -692,7 +692,7 @@ export function FilamentFormModal({
                         type="checkbox"
                         checked={confirmOccupiedPrinter}
                         onChange={(e) => setConfirmOccupiedPrinter(e.target.checked)}
-                        className="mt-0.5 h-4 w-4 rounded border-amber-400 text-accent focus:ring-accent"
+                        className="mt-0.5 h-4 w-4 rounded border-amber-400 text-primary focus:ring-primary"
                       />
                       <span>
                         <AlertTriangle className="mr-1 inline h-3.5 w-3.5 text-amber-600" />
@@ -806,7 +806,7 @@ export function FilamentFormModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover disabled:opacity-60"
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

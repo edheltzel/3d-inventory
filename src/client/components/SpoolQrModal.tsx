@@ -48,7 +48,7 @@ export function SpoolQrModal({ filament, onClose }: SpoolQrModalProps) {
     <Sheet label="Spool QR bundle" className="max-w-sm overflow-hidden rounded-2xl" onClose={onClose}>
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-3.5">
           <div className="flex items-center gap-2">
-            <QrCode className="h-4 w-4 text-accent" />
+            <QrCode className="h-4 w-4 text-primary" />
             <h2 className="text-sm font-semibold text-zinc-900">Spool QR Label</h2>
           </div>
           <button

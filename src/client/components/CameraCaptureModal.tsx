@@ -237,7 +237,7 @@ export function CameraCaptureModal({
         <div className="overflow-y-auto p-5">
           {processing ? (
             <div className="flex flex-col items-center justify-center rounded-2xl border border-zinc-200 bg-zinc-50 px-6 py-14 text-center">
-              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-accent-soft text-accent">
+              <div className="mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-secondary text-primary">
                 <Loader2 className="h-6 w-6 animate-spin" />
               </div>
               <p className="text-sm font-semibold text-zinc-900">{processingStep}</p>
@@ -282,7 +282,7 @@ export function CameraCaptureModal({
                 <button
                   type="button"
                   onClick={handleCaptureFrame}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover active:scale-[0.99]"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover active:scale-[0.99]"
                 >
                   <Camera className="h-4 w-4" />
                   Capture Photo
@@ -333,11 +333,11 @@ export function CameraCaptureModal({
                 }}
                 className={`rounded-2xl border-2 border-dashed p-5 text-center transition-colors ${
                   isDragging
-                    ? 'border-accent bg-accent-soft/60'
+                    ? 'border-primary bg-secondary/60'
                     : 'border-zinc-300 bg-zinc-50/80'
                 }`}
               >
-                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
+                <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl bg-secondary text-primary">
                   <Camera className="h-6 w-6" />
                 </div>
                 <p className="text-sm font-semibold text-zinc-900">
@@ -355,7 +355,7 @@ export function CameraCaptureModal({
                   <button
                     type="button"
                     onClick={() => rearCameraInputRef.current?.click()}
-                    className="flex items-center justify-center gap-2 rounded-full bg-accent px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover active:scale-[0.99]"
+                    className="flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover active:scale-[0.99]"
                   >
                     <Camera className="h-4 w-4" />
                     Phone Camera
@@ -388,7 +388,7 @@ export function CameraCaptureModal({
 
               {isFilament && (
                 <div className="flex items-start gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-xs text-zinc-600">
-                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-accent" />
+                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                   <div>
                     {configStatus.visionConfigured ? (
                       <span>

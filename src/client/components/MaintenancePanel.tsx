@@ -218,7 +218,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
           <button
             type="button"
             onClick={openAddTask}
-            className="inline-flex items-center gap-1 rounded-full bg-accent px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-accent-hover"
+            className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-primary-hover"
           >
             <Plus className="h-3.5 w-3.5" />
             Add Task
@@ -236,7 +236,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
       {showTaskForm && (
         <form
           onSubmit={handleSaveTask}
-          className="mb-3 space-y-3 rounded-2xl border border-accent/30 bg-white p-3.5 shadow-xs"
+          className="mb-3 space-y-3 rounded-2xl border border-primary/30 bg-white p-3.5 shadow-xs"
         >
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-zinc-900">
@@ -262,7 +262,7 @@ export function MaintenancePanel({ printer, onRefresh, onToast }: MaintenancePan
                   key={preset.title}
                   type="button"
                   onClick={() => applyPreset(preset)}
-                  className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-2xs font-medium text-zinc-700 hover:border-accent/60 hover:bg-accent-soft/60 hover:text-accent-strong"
+                  className="rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-1 text-2xs font-medium text-zinc-700 hover:border-primary/60 hover:bg-secondary/60 hover:text-primary"
                 >
                   {preset.title} ({preset.intervalDays}d)
                 </button>

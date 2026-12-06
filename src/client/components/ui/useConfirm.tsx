@@ -29,7 +29,7 @@ export function useConfirm() {
         </span>
         <div className="min-w-0">
           <h2 id={titleId} className="text-base font-semibold">{request.title}</h2>
-          <p className="mt-1 text-sm text-muted">{request.body}</p>
+          <p className="mt-1 text-sm text-muted-foreground">{request.body}</p>
         </div>
       </div>
       <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
