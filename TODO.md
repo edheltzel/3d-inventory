@@ -1,4 +1,4 @@
-Mirror of `todo.txt` (source of truth, managed with `tuxedo`). Synced 2026-12-05.
+Mirror of `todo.txt` (source of truth, managed with `tuxedo`). Synced 2026-12-06.
 
 ## Open
 
@@ -9,6 +9,9 @@ Mirror of `todo.txt` (source of truth, managed with `tuxedo`). Synced 2026-12-05
 - [x] Verify workshop MVP with a novice walkthrough +3d-inventory id:workshop-release-review
 
 ## Done
+
+- [x] Refine workshop palette and inventory hierarchy +3d-inventory id:stockroom-visual-polish
+- [x] Restyle the app in the Corbel mono look +3d-inventory id:corbel-restyle
 
 - [x] User-defined locations, 2 to 6 levels, with an accordion tree and a location QR +3d-inventory
 - [x] Open Filament Database barcode lookup, opt-in, GTIN index cached one day +3d-inventory

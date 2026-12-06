@@ -2,7 +2,7 @@
 
 **Goal:** A first-time printer owner can add a spool, find it later, record what they used, and put it back without learning the app’s structure first.
 
-**Sources:** local design critique, [novice walkthrough](../workshop-ux-review.md), and current React/Tailwind v4 client. The critique observed desktop empty-state flows, not a populated inventory or mobile. The previous novice walkthrough did not exercise physical scanners or complete an import. Treat visual counts and readiness rankings from the critique as inputs, not release evidence. Rebaseline on the current dirty checkout before changing the UI. Do not seed or replace the user’s local data.
+**Sources:** [Design critique](handoffs/design-critique.md), [novice walkthrough](../workshop-ux-review.md), and current React/Tailwind v4 client. The critique observed desktop empty-state flows, not a populated inventory or mobile. The previous novice walkthrough did not exercise physical scanners or complete an import. Treat visual counts and readiness rankings from the critique as inputs, not release evidence. Rebaseline on the current dirty checkout before changing the UI. Do not seed or replace the user’s local data.
 
 ## Current flow
 
