@@ -3,7 +3,6 @@ import { ChevronDown, ChevronRight, MapPin, Plus, QrCode, Trash2, X } from 'luci
 import {
   buildLocationTree,
   flattenLocationTree,
-  MIN_LOCATION_LEVELS,
   type LocationNode,
   type StorageLocation,
 } from '../../shared/locations';
@@ -151,7 +150,6 @@ function LocationBranch({
   onQr: (node: LocationNode) => void;
 }) {
   const isOpen = expanded[node.id] ?? true;
-  const canHoldSpool = node.depth >= MIN_LOCATION_LEVELS;
   return (
     <li>
       <div className="flex items-center gap-1 rounded-lg py-1 pr-1" style={{ paddingLeft: (node.depth - 1) * 16 }}>
@@ -163,11 +161,9 @@ function LocationBranch({
           <span className="w-6" />
         )}
         <span className="flex-1 truncate text-sm text-zinc-800">{node.name}</span>
-        {canHoldSpool && (
-          <button type="button" onClick={() => onQr(node)} aria-label={`QR for ${node.path}`} className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700">
-            <QrCode className="h-4 w-4" />
-          </button>
-        )}
+        <button type="button" onClick={() => onQr(node)} aria-label={`QR for ${node.path}`} className="rounded p-1.5 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700">
+          <QrCode className="h-4 w-4" />
+        </button>
         <button type="button" onClick={() => onDelete(node)} aria-label={`Delete ${node.name}`} className="rounded p-1.5 text-zinc-400 hover:bg-red-50 hover:text-red-600">
           <Trash2 className="h-4 w-4" />
         </button>

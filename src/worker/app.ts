@@ -442,12 +442,17 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
 
   app.delete('/api/locations/:id', async (c) => {
     const store = new D1InventoryStore(c.env.DB);
-    const deleted = await store.deleteLocation(c.req.param('id'));
-    if (!deleted) return c.json({ error: 'Location not found' }, 404);
-    return c.json({ deletedId: c.req.param('id') });
+    const id = c.req.param('id');
+    try {
+      if (!(await store.deleteLocation(id))) return c.json({ error: 'Location not found' }, 404);
+      return c.json({ deletedId: id });
+    } catch (err) {
+      if (err instanceof LocationError) return c.json({ error: err.message }, 409);
+      throw err;
+    }
   });
 
-  // ---- Open Filament Database (opt-in, cached one day) ----
+  // ---- Open Filament Database ----
 
   app.post('/api/filaments/lookup-barcode', async (c) => {
     const parsed = barcodeLookupSchema.safeParse(await readJsonBody(c.req.raw));

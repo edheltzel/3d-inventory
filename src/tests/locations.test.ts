@@ -16,12 +16,12 @@ const locations: StorageLocation[] = [
 ];
 
 describe('storage locations', () => {
-  it('builds a path and refuses to count a level-1 node as spool storage', () => {
+  it('builds a path for nested locations', () => {
     const flat = flattenLocationTree(buildLocationTree(locations));
     const bin = flat.find((node) => node.id === 'bin');
     expect(bin?.path).toBe('Workshop / Shelf 1 / Bin 2');
     expect(bin?.depth).toBe(3);
-    expect(flat.filter((node) => node.depth >= 2)).toHaveLength(2);
+    expect(flat[0]?.path).toBe('Workshop');
   });
 
   it('asks again once a location is a month old', () => {
@@ -76,7 +76,7 @@ describe('list import', () => {
     expect(drafts.map((draft) => draft.error?.split(' ')[0] ?? null)).toEqual([
       'Weight', 'Weight', 'Weight', 'Quantity', 'Quantity', 'Location', null, null,
     ]);
-    expect(drafts[6]?.input).toMatchObject({ freshWeightG: 750, quantity: 2, location: 'Workshop / Bench' });
+    expect(drafts[6]?.input).toMatchObject({ freshWeightG: 750, quantity: 2, location: 'Bench' });
     expect(drafts[7]?.input).toMatchObject({ freshWeightG: 1000, quantity: 1 });
   });
   it('maps columns by header and skips a row with an unknown material', () => {
@@ -90,6 +90,6 @@ describe('list import', () => {
     expect(drafts[0]?.input?.brand).toBe('Hatchbox');
     expect(drafts[0]?.input?.location).toBe('Workshop / Shelf 1');
     expect(drafts[1]?.error).toMatch(/Material/);
-    expect(drafts[2]?.input?.location).toBe('Workshop / Bin 3');
+    expect(drafts[2]?.input?.location).toBe('Bin 3');
   });
 });
