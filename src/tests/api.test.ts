@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createWorkerApp } from '../worker/app';
 import type { WorkerEnv } from '../worker/env';
 import { createTestWorkerEnv } from './helpers/cfBindings';
@@ -22,6 +22,7 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
   });
 
   afterEach(() => {
+    vi.restoreAllMocks();
     closeEnv();
   });
 
@@ -281,7 +282,11 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
     expect(await list.json()).toMatchObject({ filaments: [] });
   });
 
-  it('looks a barcode up once and serves the second scan from the KV cache', async () => {
+  it.each([
+    [undefined, 1], ['daily', 1], ['weekly', 7], ['monthly', 30], ['quarterly', 90],
+  ] as const)('refreshes the KV index on demand for %s cadence', async (cadence, days) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(2_000_000_000_000);
+    const start = Date.now();
     const stored = new Map<string, string>();
     env.CACHE = {
       async get(key: string) {
@@ -313,7 +318,7 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ code: '191314034277' }),
+          body: JSON.stringify({ code: '191314034277', cadence }),
         },
         env
       );
@@ -324,8 +329,12 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
     expect(body.matches[0]?.brand).toBe('Hatchbox');
     expect(body.indexVersion).toBe('2026.12.04');
 
-    const second = await lookup();
-    expect(second.status).toBe(200);
+    now.mockReturnValue(start + days * 86_400_000 - 1);
+    expect((await lookup()).status).toBe(200);
     expect(fetches).toBe(1);
+
+    now.mockReturnValue(start + days * 86_400_000);
+    expect((await lookup()).status).toBe(200);
+    expect(fetches).toBe(2);
   });
 });

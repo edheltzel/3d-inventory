@@ -7,8 +7,10 @@ import {
 } from '../shared/types';
 import { D1InventoryStore, LocationError } from './db';
 import { MAX_LOCATION_LEVELS, splitLocationPath } from '../shared/locations';
-import type { GtinIndex } from '../shared/barcode';
-import { lookupGtin, normalizeGtin } from '../shared/barcode';
+import {
+  lookupGtin, normalizeGtin, OFD_REFRESH_DAYS, OFD_REFRESH_INTERVALS,
+  type GtinIndex, type OfdRefreshInterval,
+} from '../shared/barcode';
 import { mapImportRows, type ImportColumnMap } from '../shared/import';
 import type { WorkerEnv } from './env';
 import {
@@ -101,6 +103,7 @@ const locationRenameSchema = z.object({
 
 const barcodeLookupSchema = z.object({
   code: z.string().trim().min(1, 'Scan or type a barcode.').max(32),
+  cadence: z.enum(OFD_REFRESH_INTERVALS).default('daily'),
 });
 
 const importRowSchema = z.object({
@@ -137,26 +140,29 @@ const importPreviewSchema = z.object({
 });
 
 const OFD_GTIN_INDEX_URL = 'https://api.openfilamentdatabase.org/api/v1/gtin-index.json';
-const OFD_CACHE_KEY = 'ofd:gtin-index';
-const OFD_CACHE_TTL_SECONDS = 24 * 60 * 60;
+const OFD_CACHE_KEY = 'ofd:gtin-index:v2';
+const SECONDS_PER_DAY = 86_400;
+type CachedGtinIndex = { fetchedAt: number; index: GtinIndex };
 
 async function loadGtinIndex(
   fetchFn: typeof fetch,
-  cache?: { get(key: string, type: 'json'): Promise<unknown>; put(key: string, value: string, options?: { expirationTtl?: number }): Promise<unknown> }
+  cadence: OfdRefreshInterval,
+  cache?: WorkerEnv['CACHE']
 ): Promise<GtinIndex> {
-  const cached = cache ? ((await cache.get(OFD_CACHE_KEY, 'json')) as GtinIndex | null) : null;
-  if (cached && typeof cached.codes === 'object') return cached;
+  const cached = await cache?.get(OFD_CACHE_KEY, 'json') as CachedGtinIndex | null | undefined;
+  const maxAge = OFD_REFRESH_DAYS[cadence] * SECONDS_PER_DAY * 1000;
+  if (cached?.index?.codes && Date.now() - cached.fetchedAt < maxAge) return cached.index;
 
   const response = await fetchFn(OFD_GTIN_INDEX_URL);
   if (!response.ok) {
     throw new Error('The Open Filament Database is unavailable right now.');
   }
   const index = (await response.json()) as GtinIndex;
-  if (!index || typeof index.codes !== 'object') {
+  if (!index?.codes || typeof index.codes !== 'object' || Array.isArray(index.codes)) {
     throw new Error('The Open Filament Database returned an unexpected index.');
   }
-  await cache?.put(OFD_CACHE_KEY, JSON.stringify(index), {
-    expirationTtl: OFD_CACHE_TTL_SECONDS,
+  await cache?.put(OFD_CACHE_KEY, JSON.stringify({ fetchedAt: Date.now(), index }), {
+    expirationTtl: OFD_REFRESH_DAYS.quarterly * SECONDS_PER_DAY,
   });
   return index;
 }
@@ -463,7 +469,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       return c.json({ error: 'A barcode needs 8 to 14 digits.' }, 400);
     }
     try {
-      const index = await loadGtinIndex(fetchFn, c.env.CACHE);
+      const index = await loadGtinIndex(fetchFn, parsed.data.cadence, c.env.CACHE);
       const matches = lookupGtin(index, parsed.data.code);
       return c.json({
         matches,
