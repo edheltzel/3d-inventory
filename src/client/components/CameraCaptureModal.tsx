@@ -8,6 +8,7 @@ import {
   Video,
   X,
 } from 'lucide-react';
+import { IS_DEMO } from '../lib/demo-mode';
 import type { ConfigStatus, VisionAnalysisResult } from '../../shared/types';
 import { api } from '../lib/api';
 import {
@@ -220,7 +221,7 @@ export function CameraCaptureModal({
               {isFilament
                 ? configStatus.visionConfigured
                   ? `AI vision active (${configStatus.visionProvider}) — auto-fills brand, color & material`
-                  : 'Local color extraction active — auto-fills swatch color for fast entry'
+                  : 'Local color extraction fills in the swatch color'
                 : 'Snap your 3D printer or upload a photo from your device'}
             </p>
           </div>
@@ -379,7 +380,9 @@ export function CameraCaptureModal({
                 <div className="flex items-start gap-2.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3.5 py-3 text-xs text-zinc-600">
                   <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
                   <div>
-                    {configStatus.visionConfigured ? (
+                    {IS_DEMO ? (
+                      <span>Your browser picks the swatch color. Add the brand and material yourself.</span>
+                    ) : configStatus.visionConfigured ? (
                       <span>
                         <strong>AI Vision Ready:</strong> Brand, color swatch, material, and
                         label weight will be pre-filled automatically.
