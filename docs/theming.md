@@ -1,6 +1,6 @@
 # Theming
 
-How to build a skin for 3D Inventory. A skin (theme) is one CSS file that sets the token contract below under `:root[data-theme="<name>"]`. Components never change; they read the tokens. The default skin is Corbel (`DESIGN.md`); `src/client/themes/blueprint.css` is a working example.
+How to build a skin for Layerhouse. A skin (theme) is one CSS file that sets the token contract below under `:root[data-theme="<name>"]`. Components never change; they read the tokens. The default skin is Corbel (`DESIGN.md`); `src/client/themes/blueprint.css` is a working example.
 
 ## How the token layer works
 

@@ -1,6 +1,6 @@
 # Workshop visual design: Corbel mono
 
-3D Inventory uses the visual language of Corbel (Code and Chill), light mono palette. It is a calm, warm-grey workspace where the spool colors are the only saturated color, and status keeps its own green, amber and red.
+Layerhouse uses the visual language of Corbel (Code and Chill), light mono palette. It is a calm, warm-grey workspace where the spool colors are the only saturated color, and status keeps its own green, amber and red.
 
 ## Tokens (src/client/index.css)
 

@@ -82,7 +82,7 @@ export function WorkshopNavigation({ section, spoolCount, overdueCount, onNaviga
           <a href={routeHref('filaments')} onClick={() => onNavigate('filaments')} className="flex min-w-0 items-center gap-3 rounded-lg">
             <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink text-subtle"><Disc3 size={20} aria-hidden="true" /></span>
             <span className="min-w-0 leading-tight">
-              <span className="block truncate text-[15px] font-semibold tracking-tight text-ink">3D Inventory</span>
+              <span className="block truncate text-[15px] font-semibold tracking-tight text-ink">Layerhouse</span>
               <span className="block truncate text-xs text-faint">Filament, places and printers</span>
             </span>
           </a>

@@ -16,8 +16,8 @@ export default defineConfig({
       includeAssets: ['favicon.ico', 'favicon.svg', 'apple-touch-icon-180x180.png'],
       manifest: {
         id: '/',
-        name: '3D Inventory',
-        short_name: 'Inventory',
+        name: 'Layerhouse',
+        short_name: 'Layerhouse',
         description: 'Filament, location and printer inventory for your workshop.',
         start_url: '/#/filaments',
         scope: '/',
