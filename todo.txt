@@ -16,3 +16,13 @@ x 2026-12-06 2026-12-06 Show location contents and printer filament status +3d-i
 x 2026-12-06 2026-12-06 Verify workshop MVP with a novice walkthrough +3d-inventory id:workshop-release-review dep:workshop-location-printer-flow note:docs/plans/2026-12-06-workshop-mvp.md
 x 2026-12-06 2026-12-06 Refine workshop palette and inventory hierarchy +3d-inventory id:stockroom-visual-polish report:DESIGN.md
 x 2026-12-06 2026-12-06 Restyle the app in the Corbel mono look +3d-inventory id:corbel-restyle report:DESIGN.md
+x 2026-12-07 2026-12-06 Merge stacked PRs #8 to #17 in order, deleting each branch id:merge-corbel-stack +3d-inventory
+x 2026-12-07 2026-12-07 Athena: cite and check React Aria/shadcn primitives on #/design and DESIGN.md +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/19
+x 2026-12-07 2026-12-07 Hephaestus: component library API docs and theme/skin authoring guide +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/20
+x 2026-12-07 2026-12-07 Hermes: make the app an installable PWA (home screen) +3d-inventory
+2026-12-07 Verify PWA install and offline shell on a physical iPhone and Android after PR #18 deploys +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/18 @waiting on Ed's phone, live at https://3d-inventory.rainyday.workers.dev
+x 2026-12-07 2026-12-07 Wire theme switching: initTheme() in main.tsx and a picker on #/design +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/22
+2026-12-07 Move kit literal colors (bg-white, text-white, zinc-300, sonner theme=light) onto roles before a dark skin, see docs/components-api.md improvements 1-3 +3d-inventory
+x 2026-12-07 2026-12-07 Protect the live app with Cloudflare Access (it has no login; anyone with the URL can edit) +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/24
+x 2026-12-07 2026-12-07 Picasso: pretty README with real screenshots for the public repo, landed on master via PR +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/25
+x 2026-12-07 2026-12-07 License the project as MIT +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/26
