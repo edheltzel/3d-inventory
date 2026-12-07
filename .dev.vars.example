@@ -1,8 +1,8 @@
-# Local Wrangler secrets for Cloudflare Workers development.
+# Local secrets for Cloudflare Workers development.
 # Copy to .dev.vars (gitignored) to enable AI vision locally.
 # For production, set these as Worker Secrets via:
-#   npx wrangler secret put OPENAI_API_KEY
-#   npx wrangler secret put ANTHROPIC_API_KEY
+#   npx cf workers secrets update OPENAI_API_KEY
+#   npx cf workers secrets update ANTHROPIC_API_KEY
 #
 # If no API key is set, the app automatically falls back to local
 # browser-side dominant swatch color extraction + fast manual entry.

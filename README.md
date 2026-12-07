@@ -57,7 +57,7 @@ Application source lives under [`src/`](src/) (`src/client/`, `src/worker/`, `sr
 
 ## Local Development (Cloudflare Workers + D1 + R2)
 
-No Cloudflare account credentials are required locally — Wrangler/Miniflare emulates D1 and R2 on your machine.
+No Cloudflare account credentials are required locally. The `cf` CLI and the Cloudflare Vite plugin emulate D1, R2 and KV on your machine, with local state in `.cloudflare/state`.
 
 ```bash
 npm install
@@ -80,24 +80,26 @@ To regenerate the icons after changing `public/logo.svg`, run `npx @vite-pwa/ass
 
 ## Deploying to Cloudflare
 
-1. **Authenticate Wrangler** (one-time):
+The app deploys as one Cloudflare Worker that serves the built client as static assets and the API under `/api/*`. Deploys use the [`cf` CLI](https://www.npmjs.com/package/cf) (installed as a dev dependency) and `cloudflare.config.ts`.
+
+Live: <https://3d-inventory.rainyday.workers.dev>
+
+1. **Sign in** (one-time):
 
    ```bash
-   npx wrangler login
+   npx cf auth login
+   npx cf whoami
    ```
 
-2. **Create the D1 database, the R2 bucket, and the KV namespace**:
+2. **Create the D1 database, the R2 bucket, and the KV namespace** (already done for the live app):
 
    ```bash
-   npx wrangler d1 create 3d-inventory-db
-   npx wrangler r2 bucket create 3d-inventory-photos
-   npx wrangler kv namespace create CACHE
+   npx cf d1 create --name 3d-inventory-db
+   npx cf r2 buckets create --name 3d-inventory-photos
+   npx cf kv namespaces create --title 3d-inventory-cache
    ```
 
- 3. **Update `wrangler.jsonc`**:
-   - Paste the `database_id` returned by `wrangler d1 create` into `d1_databases[0].database_id` (replacing `REPLACE_WITH_D1_DATABASE_ID`).
-   - Paste the `id` returned by `wrangler kv namespace create` into `kv_namespaces[0].id` (replacing `REPLACE_WITH_KV_NAMESPACE_ID`). The CACHE namespace holds the shared Open Filament Database GTIN index for up to 90 days.
-   - If you chose a different database or bucket name, update `database_name` / `bucket_name` to match, then run `npm run cf-typegen`.
+3. **Update `cloudflare.config.ts`**: put the D1 `uuid` into `DB.id` and the KV `id` into `CACHE.id`, and the D1 id into the `db:migrate:*` scripts in `package.json`. The CACHE namespace holds the shared Open Filament Database GTIN index for up to 90 days. Run `npm run cf-typegen` after changing bindings.
 
 4. **Apply D1 migrations to remote**:
 
@@ -108,9 +110,9 @@ To regenerate the icons after changing `public/logo.svg`, run `npx @vite-pwa/ass
 5. **Set optional AI vision secrets** (strictly server-side; skip if using local color fallback):
 
    ```bash
-   npx wrangler secret put OPENAI_API_KEY
+   npx cf workers secrets update OPENAI_API_KEY
    # Or use Anthropic instead:
-   # npx wrangler secret put ANTHROPIC_API_KEY
+   # npx cf workers secrets update ANTHROPIC_API_KEY
    ```
 
    Optional vars/secrets: `VISION_PROVIDER` (`auto` | `openai` | `anthropic`), `OPENAI_BASE_URL`, `VISION_MODEL` (default `gpt-4o-mini`), `ANTHROPIC_VISION_MODEL` (default `claude-3-5-sonnet-latest`).
@@ -120,6 +122,8 @@ To regenerate the icons after changing `public/logo.svg`, run `npx @vite-pwa/ass
    ```bash
    npm run deploy
    ```
+
+   `cf deploy` builds with Vite, then uploads the Worker and assets. Add `--dry-run` to check the build and bindings without uploading.
 
 7. **Optional — Lock down personal phone access with Cloudflare Access**:
    - Your deployed `*.workers.dev` or custom-domain URL is public by default. To keep your personal workshop inventory private while staying convenient on your phone, attach a custom domain in the Cloudflare Dashboard (**Workers & Pages → 3d-inventory → Settings → Domains & Routes**) and protect it with a free **Cloudflare Zero Trust Access** self-hosted application policy (e.g. one-time email PIN or Google/GitHub login restricted to your email).

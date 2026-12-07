@@ -9,8 +9,9 @@
 *.key
 *.p12
 
-# Cloudflare Wrangler local state
+# Cloudflare local state and build output
 .wrangler/
+.cloudflare/
 
 # OS
 .DS_Store
