@@ -1,0 +1,78 @@
+:root[data-theme="blueprint"] {
+  color-scheme: light;
+
+  --color-canvas: #eceff3;
+  --color-subtle: #f4f6f9;
+  --color-surface: #fbfcfd;
+  --color-ink: #16243a;
+  --color-faint: #5a6577;
+  --color-line: rgb(22 36 58 / 0.1);
+  --color-line-strong: rgb(22 36 58 / 0.18);
+  --color-well: rgb(22 36 58 / 0.06);
+  --color-glass: rgb(255 255 255 / 0.64);
+  --color-primary-hover: #24324a;
+  --color-control: rgb(22 36 58 / 0.18);
+  --color-on-ink-soft: #e6ebf2;
+  --color-on-ink-muted: #b9c3d2;
+  --color-tile-light: #dde3ea;
+  --color-tile-mid: #cdd5df;
+
+  --color-up: #1f6f5a;
+  --color-up-soft: #d3ece3;
+  --color-warn: #7f5408;
+  --color-warn-soft: #f3e8cf;
+  --color-down: #ad3d27;
+  --color-down-soft: #f6dfd8;
+  --color-stock-low: #7f5408;
+  --color-danger: #ad3d27;
+  --color-danger-soft: #f6dfd8;
+
+  --color-zinc-50: #f4f6f9;
+  --color-zinc-100: #e9edf2;
+  --color-zinc-200: #dde3ea;
+  --color-zinc-300: #cdd5df;
+  --color-zinc-400: #8691a3;
+  --color-zinc-500: #5a6577;
+  --color-zinc-600: #4f5a6b;
+  --color-zinc-700: #465062;
+  --color-zinc-800: #24324a;
+  --color-zinc-900: #16243a;
+  --color-zinc-950: #0d1626;
+
+  --background: #eceff3;
+  --foreground: #16243a;
+  --card: #fbfcfd;
+  --card-foreground: #16243a;
+  --popover: #fbfcfd;
+  --popover-foreground: #16243a;
+  --primary: #16243a;
+  --primary-foreground: #f4f6f9;
+  --secondary: #dfe5ec;
+  --secondary-foreground: #16243a;
+  --muted: #e9edf2;
+  --muted-foreground: #465062;
+  --accent: #e9edf2;
+  --accent-foreground: #16243a;
+  --destructive: #ad3d27;
+  --border: rgb(22 36 58 / 0.1);
+  --input: rgb(22 36 58 / 0.18);
+  --ring: #16243a;
+  --chart-1: #16243a;
+  --chart-2: #465062;
+  --chart-3: #8691a3;
+  --chart-4: #1f6f5a;
+  --chart-5: #b07a1c;
+  --sidebar: #f4f6f9;
+  --sidebar-foreground: #16243a;
+  --sidebar-primary: #16243a;
+  --sidebar-primary-foreground: #f4f6f9;
+  --sidebar-accent: #e9edf2;
+  --sidebar-accent-foreground: #16243a;
+  --sidebar-border: rgb(22 36 58 / 0.1);
+  --sidebar-ring: #16243a;
+
+  --canvas-glow-1: #dbe1e9;
+  --canvas-glow-2: #f6f8fb;
+  --canvas-glow-3: #e1e6ed;
+  --selection-foreground: #f4f6f9;
+}

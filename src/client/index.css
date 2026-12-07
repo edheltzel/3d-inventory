@@ -1,6 +1,7 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+@import "./themes/blueprint.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -158,9 +159,9 @@
     z-index: -1;
     pointer-events: none;
     background:
-      radial-gradient(38vmax 38vmax at 18% 12%, #e1e1de 0%, transparent 70%),
-      radial-gradient(42vmax 42vmax at 82% 24%, #f9f9f7 0%, transparent 70%),
-      radial-gradient(46vmax 46vmax at 50% 92%, #e6e6e3 0%, transparent 70%);
+      radial-gradient(38vmax 38vmax at 18% 12%, var(--canvas-glow-1) 0%, transparent 70%),
+      radial-gradient(42vmax 42vmax at 82% 24%, var(--canvas-glow-2) 0%, transparent 70%),
+      radial-gradient(46vmax 46vmax at 50% 92%, var(--canvas-glow-3) 0%, transparent 70%);
     filter: blur(40px);
     animation: drift 38s ease-in-out infinite alternate;
   }
@@ -183,7 +184,7 @@
   }
 
   ::selection {
-    color: #f6f6f4;
+    color: var(--selection-foreground);
     background: var(--color-ink);
   }
 
@@ -281,4 +282,8 @@
   --sidebar-accent-foreground: #121212;
   --sidebar-border: rgb(17 17 17 / 0.09);
   --sidebar-ring: #121212;
+  --canvas-glow-1: #e1e1de;
+  --canvas-glow-2: #f9f9f7;
+  --canvas-glow-3: #e6e6e3;
+  --selection-foreground: #f6f6f4;
 }
