@@ -1,16 +1,79 @@
 # 3D Inventory
 
-Self-hosted inventory for 3D printing filament. Mobile-first, works on a desktop too. The product shape below is locked.
+**Know every spool on the shelf.** A self-hosted, phone-first inventory for 3D printing filament: what you have, how much is left, where it lives, and which printer it is loaded in.
 
-## What to read
+<p align="center">
+  <img src="docs/screenshots/spools-390.webp" alt="Filament inventory on a phone" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/spools-1440.webp" alt="Filament inventory on a desktop" width="560" />
+</p>
 
-- **This README is the product lock.** If it conflicts with the design spec, this README wins.
-- Design spec (verbatim, 2026-09-28): [docs/3d-inventory-spec.md](docs/3d-inventory-spec.md)
-- What the build changed and why: [IMPLEMENTATION.md](IMPLEMENTATION.md)
+Scan a spool, snap a photo or import a spreadsheet. The app fills in brand, color and material, tracks remaining weight, nudges you when a spool's location is a month old, and keeps printer maintenance on schedule. It runs on one Cloudflare Worker and installs on your phone as an app.
 
-The spec still governs everything this lock does not override: scan-first intake with list import, local-only manual rows, sourced fields vs user fields, a software remaining-weight estimate, column-mapped import, and the non-goals (no print-job queues, no printer monitors, no shop-floor dashboards).
+## Tour
 
-## Locked product shape
+### Spools at a glance
+
+Stock tiles up top (total spools, grams left, low spools, materials), then search, filters and a list or grid. Each row shows the color swatch, how much is left and where it is. A spool counts as low at 20% or less of its new weight, and the quick buttons log usage in one tap.
+
+<p align="center"><img src="docs/screenshots/spools-1440.webp" alt="Spool list with stock tiles and filters" width="820" /></p>
+
+### Add a spool in seconds
+
+One editor for every way in: type it, take a photo (AI vision or a local color pick), scan the maker's barcode with optional Open Filament Database lookup, or start from a location label. Brands, materials and spool sizes are one-tap chips.
+
+<p align="center">
+  <img src="docs/screenshots/spool-editor-390.webp" alt="Spool editor sheet on a phone" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/scan-390.webp" alt="Scan a barcode or label" width="250" />
+</p>
+
+### Locations that match your shelves
+
+Name your own places and nest them up to six levels: cabinet, row, bin. The tree shows spool counts on every branch, each location gets a printable QR label, and its page lists what is inside. Scan the label to jump there or to add a spool right into it.
+
+<p align="center">
+  <img src="docs/screenshots/locations-1440.webp" alt="Location tree with spool counts" width="540" />
+  &nbsp;
+  <img src="docs/screenshots/location-detail-390.webp" alt="Location page on a phone" width="220" />
+</p>
+
+### Printers and maintenance
+
+Printers are locations too, so loading a spool moves it without using it up. Each printer shows its loaded filament and a maintenance schedule with overdue and due-soon badges, recurring intervals and history. The overdue count follows you in the top bar.
+
+<p align="center"><img src="docs/screenshots/printers-1440.webp" alt="Printers with maintenance status" width="820" /></p>
+
+### A design system you can see
+
+Every component and token lives on its own page at `#/design`. Two themes ship: Corbel, a warm mono look where spool colors are the only bright color, and Blueprint, cool slate with navy ink. Switch with `?theme=blueprint`, or build your own skin from one CSS file.
+
+<p align="center">
+  <img src="docs/screenshots/design-1440.webp" alt="Design system page" width="400" />
+  &nbsp;
+  <img src="docs/screenshots/blueprint-spools-1440.webp" alt="Blueprint theme" width="400" />
+</p>
+
+## Built with
+
+| Layer | Tools |
+| --- | --- |
+| App | React 19, TypeScript, Vite 8 |
+| UI | Tailwind CSS 4, shadcn/ui components on React Aria, lucide icons |
+| Backend | Cloudflare Workers, D1 (SQLite), R2 (photos), KV (barcode index cache) |
+| Phone | Progressive Web App with an offline app shell |
+| Ship | The `cf` CLI and the Cloudflare Vite plugin |
+| Tests | Vitest |
+
+Design docs: [DESIGN.md](DESIGN.md) (look and rules), [docs/theming.md](docs/theming.md) (tokens and themes), [docs/components-api.md](docs/components-api.md) (component API).
+
+## Read next
+
+- [docs/3d-inventory-spec.md](docs/3d-inventory-spec.md): the original design spec (2026-09-28).
+- [IMPLEMENTATION.md](IMPLEMENTATION.md): what the build changed and why.
+- The **Product shape** section below is the product lock. If it conflicts with the spec, this README wins. The spec still governs everything the lock does not override: scan-first intake with list import, local-only manual rows, sourced fields vs user fields, a software remaining-weight estimate, column-mapped import, and the non-goals (no print-job queues, no printer monitors, no shop-floor dashboards).
+
+## Product shape
 
 ### 1. Stock list and generated QR bundles
 
@@ -44,7 +107,7 @@ OFD is opt-in. Nothing is fetched until you choose Look up after scanning or ent
 
 New spools default to Workshop / Shelf 1 / Bin 1 unless you pick another storage location or a printer.
 
-## Where this lock overrides the spec
+### Where this lock overrides the spec
 
 - QR contents are the four fields above. Do not encode diameter, even though the spec's scan card and Size model mention diameter.
 - Locations are the standalone or nested location model above (accordion tree, location QR same as spool QR). The spec's looser location record (optional parent, optional QR, bin/shelf/drawer kinds) does not apply where it conflicts. The floor-plan default was dropped: the app ships the tree only.
@@ -55,7 +118,7 @@ New spools default to Workshop / Shelf 1 / Bin 1 unless you pick another storage
 
 Application source lives under [`src/`](src/) (`src/client/`, `src/worker/`, `src/shared/`, `src/tests/`) with Cloudflare D1 SQL migrations under `migrations/`. See [`src/README.md`](src/README.md).
 
-## Local Development (Cloudflare Workers + D1 + R2)
+## Run it locally
 
 No Cloudflare account credentials are required locally. The `cf` CLI and the Cloudflare Vite plugin emulate D1, R2 and KV on your machine, with local state in `.cloudflare/state`.
 
@@ -82,7 +145,7 @@ To regenerate the icons after changing `public/logo.svg`, run `npx @vite-pwa/ass
 
 The app deploys as one Cloudflare Worker that serves the built client as static assets and the API under `/api/*`. Deploys use the [`cf` CLI](https://www.npmjs.com/package/cf) (installed as a dev dependency) and `cloudflare.config.ts`.
 
-Live: <https://3d-inventory.rainyday.workers.dev>
+The maintainer's own instance runs on Workers and is private behind Cloudflare Access, so there is no public demo. Run it locally in a minute with the steps above.
 
 1. **Sign in** (one-time):
 
@@ -125,7 +188,7 @@ Live: <https://3d-inventory.rainyday.workers.dev>
 
    `cf deploy` builds with Vite, then uploads the Worker and assets. Add `--dry-run` to check the build and bindings without uploading.
 
-7. **Optional — Lock down personal phone access with Cloudflare Access**:
+7. **Optional: keep your instance private with Cloudflare Access**:
    - Your deployed `*.workers.dev` or custom-domain URL is public by default. To keep your personal workshop inventory private while staying convenient on your phone, attach a custom domain in the Cloudflare Dashboard (**Workers & Pages → 3d-inventory → Settings → Domains & Routes**) and protect it with a free **Cloudflare Zero Trust Access** self-hosted application policy (e.g. one-time email PIN or Google/GitHub login restricted to your email).
 
 Parked, not in v1: OrcaSlicer + Klipper usage tracking (design spec, "Later / Parked").
