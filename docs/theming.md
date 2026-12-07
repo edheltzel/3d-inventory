@@ -165,7 +165,7 @@ Keep status hues recognisable (green good, amber warning, red bad); spool colors
 
 4. Add the name to `THEMES` in `src/client/themes/index.ts`.
 5. Run the contrast check and fix every `FAIL`.
-6. Look at it: open `http://localhost:5173/?theme=<name>#/filaments` once theme switching is wired (below), or run `document.documentElement.dataset.theme = '<name>'` in DevTools. Check 390 px and 1440 px, `#/filaments`, `#/locations`, `#/printers`, a sheet, a toast and `#/design`.
+6. Look at it: open `http://localhost:5173/?theme=<name>#/filaments` or pick it in the Theme control on `#/design`. Check 390 px and 1440 px, `#/filaments`, `#/locations`, `#/printers`, a sheet, a toast and `#/design`.
 
 ### Example: Blueprint
 
@@ -196,7 +196,7 @@ Keep status hues recognisable (green good, amber warning, red bad); spool colors
 | `storedTheme()` | The saved theme, or `corbel` |
 | `initTheme(search?)` | Applies `?theme=<name>` when present, otherwise the saved theme; returns the name |
 
-Wiring is one call at startup, `initTheme()` before `createRoot(...)` in `src/client/main.tsx`, and a picker on `#/design` that calls `applyTheme`. Both files belong to other lanes and are not wired in this change, so today a theme is applied from DevTools or by code that calls `applyTheme`.
+`src/client/main.tsx` calls `initTheme()` before `createRoot(...)`, so `?theme=<name>` and the saved choice apply before React renders. The Theme control at the top of `#/design` (`DesignSystem.tsx`) lists `THEMES` and calls `applyTheme`; the choice survives a reload. An unknown `?theme=` value falls back to the saved theme.
 
 ## Contrast
 
