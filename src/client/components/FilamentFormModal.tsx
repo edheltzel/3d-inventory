@@ -23,7 +23,6 @@ import { findNearestFilamentColor, normalizeHexColor } from '../../shared/colors
 import {
   buildLocationTree,
   flattenLocationTree,
-  MIN_LOCATION_LEVELS,
   type StorageLocation,
 } from '../../shared/locations';
 import type { BarcodeMatch } from '../../shared/barcode';
@@ -279,11 +278,7 @@ export function FilamentFormModal({
       }
 
       const storageLocations = flattenLocationTree(buildLocationTree(locations));
-        const chosen = storageLocations.find((node) => node.id === locationId) ?? null;
-        if (locationMode === 'storage' && chosen && chosen.depth < MIN_LOCATION_LEVELS) {
-          setError('Pick a location at least two levels deep, like a shelf inside a room.');
-          return;
-        }
+      const chosen = storageLocations.find((node) => node.id === locationId) ?? null;
       const resolvedLocation =
         locationMode === 'printer' && selectedPrinter
           ? selectedPrinter.name
@@ -778,9 +773,7 @@ function LocationPicker({
   locationId: string;
   onChange: (id: string) => void;
 }) {
-  const options = flattenLocationTree(buildLocationTree(locations)).filter(
-    (node) => node.depth >= MIN_LOCATION_LEVELS
-  );
+  const options = flattenLocationTree(buildLocationTree(locations));
   if (options.length === 0) {
     return (
       <p className="rounded-xl bg-zinc-50 px-3.5 py-2.5 text-xs text-zinc-500">
