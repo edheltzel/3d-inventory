@@ -14,6 +14,8 @@
 
 Scan a spool, snap a photo or import a spreadsheet. The app fills in brand, color and material, tracks remaining weight, nudges you when a spool's location is a month old, and keeps printer maintenance on schedule. It runs on one Cloudflare Worker and installs on your phone as an app.
 
+**[Try the demo](https://layerhouse-demo.rainyday.workers.dev).** No account or API key needed. Your changes and photos are stored in this browser. Photo capture picks the spool color locally.
+
 ## Tour
 
 ### Spools at a glance
@@ -153,7 +155,9 @@ To regenerate the icons after changing `public/logo.svg`, run `npx @vite-pwa/ass
 
 The app deploys as one Cloudflare Worker that serves the built client as static assets and the API under `/api/*`. Deploys use the [`cf` CLI](https://www.npmjs.com/package/cf) (installed as a dev dependency) and `cloudflare.config.ts`.
 
-The maintainer's own instance runs on Workers and is private behind Cloudflare Access, so there is no public demo. Run it locally in a minute with the steps above.
+The maintainer's workshop is private behind Cloudflare Access. The public demo is a separate, static-assets-only Worker without bindings. It stores workshop data in IndexedDB and works offline after the first load. Barcode lookup still needs an internet connection.
+
+Use `npm run build:demo` to build into `dist-demo/` and `npm run deploy:demo` to deploy the public demo using `cloudflare.demo.config.ts`. These commands do not deploy the private workshop.
 
 1. **Sign in** (one-time):
 
