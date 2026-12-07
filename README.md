@@ -67,6 +67,17 @@ npm run dev
 
 Open `http://localhost:5173`. Optional: copy `.dev.vars.example` to `.dev.vars` to test AI vision locally (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). Without a key, the app uses local dominant-color extraction fallback.
 
+## Install on your phone
+
+The app is a Progressive Web App. Once it is deployed over HTTPS, add it to your home screen and it opens full screen like a native app.
+
+- **iPhone (Safari):** open the app, tap **Share**, then **Add to Home Screen**. Leave **Open as Web App** on.
+- **Android (Chrome):** open the app, tap the menu, then **Install app** (or **Add to Home screen**).
+
+The app shell is cached so it opens without a connection, but inventory data under `/api/*` always comes from the network and is never served from the cache. When a new version is deployed, a **Reload** prompt appears; tap it to update.
+
+To regenerate the icons after changing `public/logo.svg`, run `npx @vite-pwa/assets-generator` from the repo root; it reads `pwa-assets.config.mjs`.
+
 ## Deploying to Cloudflare
 
 1. **Authenticate Wrangler** (one-time):

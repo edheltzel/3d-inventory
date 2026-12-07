@@ -14,7 +14,7 @@
     "noEmit": true,
     "baseUrl": ".",
     "paths": { "@/*": ["./src/client/*"] },
-    "types": ["vite/client", "node"]
+    "types": ["vite/client", "vite-plugin-pwa/client", "node"]
   },
   "include": [
     "src/client",
