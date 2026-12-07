@@ -13,6 +13,7 @@ import {
 import type { PrinterStatus, PrinterWithDetails } from '../../shared/types';
 import { formatWeight } from '../lib/format';
 import { MaintenancePanel } from './MaintenancePanel';
+import { routeHref } from '../lib/route';
 
 const STATUS_BADGE: Record<PrinterStatus, { label: string; className: string }> = {
   active: { label: 'Active', className: 'bg-emerald-100 text-emerald-800' },
@@ -87,7 +88,7 @@ export function PrinterList({
 
   if (printers.length === 0) {
     return (
-      <div className="mx-auto max-w-lg rounded-3xl border border-zinc-200 bg-white p-7 text-center shadow-xs">
+      <div className="mx-auto max-w-lg rounded-2xl border border-zinc-200 bg-white p-7 text-center shadow-xs">
         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-700">
           <PrinterIcon className="h-7 w-7" />
         </div>
@@ -99,7 +100,7 @@ export function PrinterList({
         <button
           type="button"
           onClick={onAddPrinter}
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-orange-700"
+          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover"
         >
           <Plus className="h-4 w-4" />
           Add First Printer
@@ -110,10 +111,20 @@ export function PrinterList({
 
   return (
     <div className="space-y-4">
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={onAddPrinter}
+          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-hover"
+        >
+          <Plus className="h-4 w-4" />
+          Add printer
+        </button>
+      </div>
       {/* Maintenance Overview Strip */}
       <div className="grid grid-cols-3 gap-2.5">
         <div className="rounded-2xl border border-zinc-200/90 bg-white px-4 py-3 shadow-2xs">
-          <p className="text-[11px] font-medium text-zinc-500">Printers</p>
+          <p className="text-2xs font-medium text-zinc-500">Printers</p>
           <p className="mt-0.5 text-xl font-bold text-zinc-900">{printers.length}</p>
         </div>
         <div
@@ -123,7 +134,7 @@ export function PrinterList({
               : 'border-zinc-200/90 bg-white'
           }`}
         >
-          <p className="text-[11px] font-medium text-zinc-600">Overdue Tasks</p>
+          <p className="text-2xs font-medium text-zinc-600">Overdue Tasks</p>
           <p
             className={`mt-0.5 text-xl font-bold ${
               summary.overdue > 0 ? 'text-red-600' : 'text-emerald-600'
@@ -139,7 +150,7 @@ export function PrinterList({
               : 'border-zinc-200/90 bg-white'
           }`}
         >
-          <p className="text-[11px] font-medium text-zinc-600">Due Soon (7d)</p>
+          <p className="text-2xs font-medium text-zinc-600">Due Soon (7d)</p>
           <p
             className={`mt-0.5 text-xl font-bold ${
               summary.dueSoon > 0 ? 'text-amber-700' : 'text-zinc-900'
@@ -184,11 +195,11 @@ export function PrinterList({
                         {printer.name}
                       </h3>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${badge.className}`}
+                        className={`rounded-full px-2 py-0.5 text-2xs font-semibold ${badge.className}`}
                       >
                         {badge.label}
                       </span>
-                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-zinc-700">
+                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-2xs font-semibold text-zinc-700">
                         {printer.nozzleSizeMm}mm nozzle
                       </span>
                     </div>
@@ -203,39 +214,44 @@ export function PrinterList({
                       <p className="mt-1 text-xs text-zinc-500">{printer.notes}</p>
                     )}
 
-                    {/* Loaded spools & maintenance alert pills */}
+                    <div className="mt-2.5 flex flex-wrap items-center gap-1.5 text-xs">
+                      <span className="font-semibold text-zinc-700">Loaded:</span>
+                      {printer.mountedFilaments.length === 0 && <span className="text-zinc-600">No filament</span>}
+                      {printer.mountedFilaments.map((spool) => (
+                        <a
+                          key={spool.id}
+                          href={routeHref('filaments', spool.id)}
+                          className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 font-medium text-zinc-800 hover:bg-zinc-100"
+                        >
+                          <span
+                            className="size-3 rounded-full border border-black/15"
+                            style={{ backgroundColor: spool.colorHex }}
+                            aria-hidden="true"
+                          />
+                          {spool.brand} {spool.colorName} {spool.material} · {formatWeight(spool.remainingWeightG)}
+                        </a>
+                      ))}
+                    </div>
                     <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
                       {printer.overdueCount > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-[11px] font-semibold text-red-700">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2.5 py-0.5 text-2xs font-semibold text-red-700">
                           <AlertCircle className="h-3 w-3" />
                           {printer.overdueCount} Overdue
                         </span>
                       )}
                       {printer.dueSoonCount > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-semibold text-amber-800">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2.5 py-0.5 text-2xs font-semibold text-amber-800">
                           <Clock className="h-3 w-3" />
                           {printer.dueSoonCount} Due Soon
                         </span>
                       )}
                       {printer.overdueCount === 0 && printer.dueSoonCount === 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-2xs font-semibold text-emerald-700">
                           <CheckCircle2 className="h-3 w-3" />
                           Maintenance Up to Date
                         </span>
                       )}
 
-                      {printer.mountedFilaments.map((spool) => (
-                        <span
-                          key={spool.id}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 py-0.5 text-[11px] font-medium text-zinc-700"
-                        >
-                          <span
-                            className="h-2.5 w-2.5 rounded-full border border-black/15"
-                            style={{ backgroundColor: spool.colorHex }}
-                          />
-                          {spool.brand} {spool.material} ({formatWeight(spool.remainingWeightG)})
-                        </span>
-                      ))}
                     </div>
                   </div>
                 </div>

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Camera,
   Database,
@@ -23,13 +23,20 @@ import {
   type Filament,
   type PrinterWithDetails,
 } from '../../shared/types';
-import { formatWeight, isLightHex } from '../lib/format';
+import { formatWeight, isLightHex, isLowStock, LOW_STOCK_FRACTION, remainingFraction } from '../lib/format';
+
+const SORTS = {
+  recent: 'Recently added',
+  name: 'Brand and color',
+  remaining: 'Least left first',
+  location: 'Storage location',
+} as const;
+type SortKey = keyof typeof SORTS;
 
 interface FilamentListProps {
   filaments: Filament[];
   printers: PrinterWithDetails[];
   loading: boolean;
-  locationManager?: ReactNode;
   staleLocationIds?: Set<string>;
   onConfirmLocation?: (filament: Filament) => void;
   onScanNew: () => void;
@@ -46,7 +53,6 @@ export function FilamentList({
   filaments,
   printers,
   loading,
-  locationManager,
   staleLocationIds,
   onConfirmLocation,
   onScanNew,
@@ -58,11 +64,13 @@ export function FilamentList({
   onSeedSample,
   seedingSample,
 }: FilamentListProps) {
+  const [locationFilter, setLocationFilter] = useState('');
   const [search, setSearch] = useState('');
   const [materialFilter, setMaterialFilter] = useState<string>('all');
   const [brandFilter, setBrandFilter] = useState<string>('all');
   const [colorFamilyFilter, setColorFamilyFilter] = useState<string>('all');
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
+  const [sortKey, setSortKey] = useState<SortKey>('recent');
 
   const printerNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -78,9 +86,13 @@ export function FilamentList({
     return Array.from(set).sort((a, b) => a.localeCompare(b));
   }, [filaments]);
 
+  const places = [...new Set(filaments.map((spool) => spool.location).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const activeLocation = places.includes(locationFilter) ? locationFilter : '';
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return filaments.filter((f) => {
+    const matches = filaments.filter((f) => {
+      if (activeLocation && f.location !== activeLocation) return false;
       if (materialFilter !== 'all' && f.material !== materialFilter) return false;
       if (brandFilter !== 'all' && f.brand.toLowerCase() !== brandFilter.toLowerCase()) {
         return false;
@@ -94,7 +106,15 @@ export function FilamentList({
       }
       return true;
     });
-  }, [filaments, search, materialFilter, brandFilter, colorFamilyFilter]);
+    const byName = (a: Filament, b: Filament) => `${a.brand} ${a.colorName}`.localeCompare(`${b.brand} ${b.colorName}`);
+    const compare: Record<SortKey, (a: Filament, b: Filament) => number> = {
+      recent: (a, b) => b.createdAt.localeCompare(a.createdAt),
+      name: byName,
+      remaining: (a, b) => remainingFraction(a) - remainingFraction(b) || byName(a, b),
+      location: (a, b) => (a.location || '\uffff').localeCompare(b.location || '\uffff') || byName(a, b),
+    };
+    return matches.sort(compare[sortKey]);
+  }, [filaments, search, materialFilter, brandFilter, colorFamilyFilter, activeLocation, sortKey]);
 
   const stats = useMemo(() => {
     const totalSpools = filaments.reduce((sum, f) => sum + f.quantity, 0);
@@ -102,13 +122,13 @@ export function FilamentList({
       (sum, f) => sum + f.remainingWeightG * f.quantity,
       0
     );
-    const lowStockCount = filaments.filter((f) => f.remainingWeightG <= 200).length;
+    const lowStockCount = filaments.filter(isLowStock).length;
     const uniqueMaterials = new Set(filaments.map((f) => f.material)).size;
     return { totalSpools, totalRemainingG, lowStockCount, uniqueMaterials };
   }, [filaments]);
 
   const hasActiveFilters =
-    Boolean(search.trim()) ||
+    Boolean(search.trim() || activeLocation) ||
     materialFilter !== 'all' ||
     brandFilter !== 'all' ||
     colorFamilyFilter !== 'all';
@@ -128,31 +148,30 @@ export function FilamentList({
 
   if (filaments.length === 0) {
     return (
-      <div className="mx-auto max-w-lg rounded-3xl border border-zinc-200 bg-white p-7 text-center shadow-xs">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-orange-100 text-orange-600">
+      <div className="rounded-xl border border-zinc-200 bg-white px-5 py-8 sm:px-8">
+        <div className="mb-4 flex size-11 items-center justify-center rounded-xl bg-accent-soft text-accent-strong">
           <Camera className="h-7 w-7" />
         </div>
-        <h2 className="text-lg font-semibold text-zinc-900">Your filament shelf is empty</h2>
-        <p className="mt-1.5 text-sm text-zinc-500">
-          Snap a photo, scan a manufacturer barcode, or import a list you already keep.
+        <h2 className="text-lg font-semibold text-zinc-900">Add your first spool</h2>
+        <p className="mt-1.5 max-w-prose text-sm text-zinc-600">
+          Grab a spool and check its label for the brand, color and material (such as PLA). If you have a spreadsheet, use Add spool → Import a list.
           </p>
-        {locationManager && <div className="mt-4 flex justify-center">{locationManager}</div>}
-        <div className="mt-5 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+        <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
           <button
             type="button"
             onClick={onScanNew}
-            className="inline-flex items-center justify-center gap-2 rounded-xl bg-orange-600 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-orange-700"
+            className="inline-flex items-center justify-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50"
           >
             <Camera className="h-4 w-4" />
-            Scan First Spool
+            Use a photo
           </button>
           <button
             type="button"
             onClick={onAddManual}
-            className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50"
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-hover"
           >
             <Plus className="h-4 w-4" />
-            Manual Entry
+            Enter spool details
           </button>
         </div>
         {onSeedSample && (
@@ -175,19 +194,19 @@ export function FilamentList({
       {/* KPI strip */}
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
         <div className="rounded-2xl border border-zinc-200/90 bg-white px-4 py-3 shadow-2xs">
-          <p className="text-[11px] font-medium text-zinc-500">Total Spools</p>
+          <p className="text-2xs font-medium text-zinc-500">Total Spools</p>
           <p className="mt-0.5 text-xl font-bold tracking-tight text-zinc-900">
             {stats.totalSpools}
           </p>
         </div>
         <div className="rounded-2xl border border-zinc-200/90 bg-white px-4 py-3 shadow-2xs">
-          <p className="text-[11px] font-medium text-zinc-500">Remaining Stock</p>
+          <p className="text-2xs font-medium text-zinc-500">Remaining Stock</p>
           <p className="mt-0.5 text-xl font-bold tracking-tight text-zinc-900">
             {formatWeight(stats.totalRemainingG)}
           </p>
         </div>
         <div className="rounded-2xl border border-zinc-200/90 bg-white px-4 py-3 shadow-2xs">
-          <p className="text-[11px] font-medium text-zinc-500">Low Spools (&le;200g)</p>
+          <p className="text-2xs font-medium text-zinc-500">Low spools (≤{LOW_STOCK_FRACTION * 100}% left)</p>
           <p
             className={`mt-0.5 text-xl font-bold tracking-tight ${
               stats.lowStockCount > 0 ? 'text-amber-600' : 'text-zinc-900'
@@ -197,7 +216,7 @@ export function FilamentList({
           </p>
         </div>
         <div className="rounded-2xl border border-zinc-200/90 bg-white px-4 py-3 shadow-2xs">
-          <p className="text-[11px] font-medium text-zinc-500">Materials</p>
+          <p className="text-2xs font-medium text-zinc-500">Materials</p>
           <p className="mt-0.5 text-xl font-bold tracking-tight text-zinc-900">
             {stats.uniqueMaterials}
           </p>
@@ -206,25 +225,25 @@ export function FilamentList({
 
       {/* Search & Filter Toolbar */}
       <div className="space-y-2.5 rounded-2xl border border-zinc-200/90 bg-white p-3.5 shadow-2xs">
-        <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
             <input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search brand, color, material, bin, or notes..."
-              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2.5 pr-3.5 pl-10 text-sm text-zinc-900 outline-none focus:border-orange-500 focus:bg-white focus:ring-2 focus:ring-orange-500/15"
+              aria-label="Search spools"
+                placeholder="Search spools…"
+              className="w-full rounded-xl border border-zinc-200 bg-zinc-50 py-2.5 pr-3.5 pl-10 text-sm text-zinc-900 outline-none focus:border-accent focus:bg-white focus:ring-2 focus:ring-accent/15"
             />
           </div>
 
           <div className="flex items-center gap-2">
-            {locationManager}
               <select
               aria-label="Filter by brand"
               value={brandFilter}
               onChange={(e) => setBrandFilter(e.target.value)}
-              className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-medium text-zinc-800 outline-none focus:border-orange-500 sm:w-36 sm:flex-none"
+              className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-medium text-zinc-800 outline-none focus:border-accent sm:w-36 sm:flex-none"
             >
               <option value="all">All Brands</option>
               {brands.map((b) => (
@@ -238,12 +257,25 @@ export function FilamentList({
               aria-label="Filter by color family"
               value={colorFamilyFilter}
               onChange={(e) => setColorFamilyFilter(e.target.value)}
-              className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-medium text-zinc-800 outline-none focus:border-orange-500 sm:w-40 sm:flex-none"
+              className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-medium text-zinc-800 outline-none focus:border-accent sm:w-40 sm:flex-none"
             >
               <option value="all">All Colors</option>
               {COLOR_FAMILIES.map((family: ColorFamily) => (
                 <option key={family} value={family}>
                   {COLOR_FAMILY_LABELS[family]}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Sort spools"
+              value={sortKey}
+              onChange={(e) => setSortKey(e.target.value as SortKey)}
+              className="min-w-0 flex-1 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-2.5 text-xs font-medium text-zinc-800 outline-none focus:border-accent sm:w-40 sm:flex-none"
+            >
+              {Object.entries(SORTS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
                 </option>
               ))}
             </select>
@@ -258,6 +290,7 @@ export function FilamentList({
                     : 'text-zinc-500 hover:text-zinc-800'
                 }`}
                 aria-label="Grid view"
+                  aria-pressed={viewMode === 'grid'}
               >
                 <LayoutGrid className="h-4 w-4" />
               </button>
@@ -270,6 +303,7 @@ export function FilamentList({
                     : 'text-zinc-500 hover:text-zinc-800'
                 }`}
                 aria-label="List view"
+                  aria-pressed={viewMode === 'list'}
               >
                 <List className="h-4 w-4" />
               </button>
@@ -301,7 +335,7 @@ export function FilamentList({
                 onClick={() => setMaterialFilter(mat)}
                 className={`shrink-0 rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                   materialFilter === mat
-                    ? 'bg-orange-600 text-white'
+                    ? 'bg-accent text-white'
                     : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
                 }`}
               >
@@ -314,11 +348,12 @@ export function FilamentList({
               type="button"
               onClick={() => {
                 setSearch('');
+                    setLocationFilter('');
                 setMaterialFilter('all');
                 setBrandFilter('all');
                 setColorFamilyFilter('all');
               }}
-              className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-orange-700 hover:bg-orange-50"
+              className="ml-auto inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-accent hover:bg-accent-soft/60"
             >
               <X className="h-3 w-3" />
               Reset
@@ -348,7 +383,7 @@ export function FilamentList({
               filament.freshWeightG > 0
                 ? Math.min(100, Math.round((filament.remainingWeightG / filament.freshWeightG) * 100))
                 : 0;
-            const isLow = filament.remainingWeightG <= 200;
+            const isLow = isLowStock(filament);
             const mountedPrinterName = filament.printerId
               ? printerNameMap.get(filament.printerId)
               : null;
@@ -365,7 +400,7 @@ export function FilamentList({
                   <button
                     type="button"
                     onClick={() => onConfirmLocation(filament)}
-                    className="w-full bg-amber-50 px-3.5 py-2 text-left text-[11px] font-medium text-amber-900 hover:bg-amber-100 sm:basis-full"
+                    className="w-full bg-amber-50 px-3.5 py-2 text-left text-2xs font-medium text-amber-900 hover:bg-amber-100 sm:basis-full"
                   >
                     Still at {filament.location}? Tap to confirm. Last checked over a month ago.
                   </button>
@@ -401,7 +436,7 @@ export function FilamentList({
                       </div>
                     )}
                     {filament.quantity > 1 && (
-                      <span className="absolute right-1 bottom-1 rounded-md bg-zinc-900/85 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      <span className="absolute right-1 bottom-1 rounded-lg bg-zinc-900/85 px-1.5 py-0.5 text-[10px] font-bold text-white">
                         &times;{filament.quantity}
                       </span>
                     )}
@@ -413,7 +448,7 @@ export function FilamentList({
                       <p className="truncate text-xs font-semibold tracking-wide text-zinc-500 uppercase">
                         {filament.brand}
                       </p>
-                      <span className="shrink-0 rounded-lg bg-zinc-900 px-2 py-0.5 text-[11px] font-bold text-white">
+                      <span className="shrink-0 rounded-lg bg-zinc-900 px-2 py-0.5 text-2xs font-bold text-white">
                         {filament.material}
                       </span>
                     </div>
@@ -423,14 +458,14 @@ export function FilamentList({
                     </h3>
 
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-[11px] font-medium text-zinc-700">
+                      <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2 py-0.5 text-2xs font-medium text-zinc-700">
                         <span
                           className="h-2.5 w-2.5 rounded-full border border-black/15"
                           style={{ backgroundColor: filament.colorHex }}
                         />
                         <span className="font-mono">{filament.colorHex}</span>
                       </span>
-                      <span className="text-[11px] text-zinc-400">
+                      <span className="text-2xs text-zinc-400">
                         {filament.diameterMm}mm
                       </span>
                       {filament.source === 'ai_vision' && (
@@ -463,7 +498,7 @@ export function FilamentList({
                         </span>
                       </span>
                       <span
-                        className={`text-[11px] font-semibold ${
+                        className={`text-2xs font-semibold ${
                           isLow ? 'text-amber-600' : 'text-zinc-500'
                         }`}
                       >
@@ -485,8 +520,8 @@ export function FilamentList({
                   <div className="flex items-center gap-1.5 text-xs text-zinc-600">
                     {mountedPrinterName ? (
                       <>
-                        <Printer className="h-3.5 w-3.5 shrink-0 text-orange-600" />
-                        <span className="truncate font-medium text-orange-700">
+                        <Printer className="h-3.5 w-3.5 shrink-0 text-accent" />
+                        <span className="truncate font-medium text-accent">
                           Loaded on {mountedPrinterName}
                         </span>
                       </>
@@ -514,7 +549,7 @@ export function FilamentList({
                       type="button"
                       onClick={() => onQuickAdjustWeight(filament, -50)}
                       disabled={filament.remainingWeightG <= 0}
-                      className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
+                      className="inline-flex items-center gap-0.5 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-2xs font-semibold text-zinc-700 hover:bg-zinc-100 disabled:opacity-40"
                       title="Log 50g used"
                     >
                       <Minus className="h-3 w-3" />
@@ -523,7 +558,7 @@ export function FilamentList({
                     <button
                       type="button"
                       onClick={() => onShowQr(filament)}
-                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-[11px] font-semibold text-zinc-700 hover:bg-zinc-100"
+                      className="inline-flex items-center gap-1 rounded-lg border border-zinc-200 bg-white px-2 py-1 text-2xs font-semibold text-zinc-700 hover:bg-zinc-100"
                       title="View spool QR label"
                     >
                       <QrCode className="h-3 w-3" />

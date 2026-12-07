@@ -1,18 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Barcode,
-  Camera,
-  CheckCircle2,
-  Disc3,
-  FileSpreadsheet,
-  Plus,
-  Printer,
-  Sparkles,
-} from 'lucide-react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
 import type { BarcodeMatch } from '../shared/barcode';
 import { locationNeedsConfirm, type StorageLocation } from '../shared/locations';
 import type { ConfigStatus, Filament, PrinterWithDetails } from '../shared/types';
 import { api } from './lib/api';
+import { navigate, parseRoute, routeHref, useRouteHash } from './lib/route';
 import {
   CameraCaptureModal,
   type CapturedFilamentPayload,
@@ -24,15 +16,19 @@ import {
 import { FilamentList } from './components/FilamentList';
 import { BarcodeScanModal } from './components/BarcodeScanModal';
 import { ImportListModal } from './components/ImportListModal';
+import { LocationDetail } from './components/LocationDetail';
 import { LocationManager } from './components/LocationManager';
 import { PrinterFormModal } from './components/PrinterFormModal';
 import { PrinterList } from './components/PrinterList';
 import { SpoolQrModal } from './components/SpoolQrModal';
 
-type ActiveTab = 'filaments' | 'printers';
+import { WorkshopNavigation } from './components/WorkshopNavigation';
+import { useConfirm } from './components/ui/useConfirm';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<ActiveTab>('filaments');
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const route = parseRoute(useRouteHash());
+  const activeTab = route.section;
   const [filaments, setFilaments] = useState<Filament[]>([]);
   const [printers, setPrinters] = useState<PrinterWithDetails[]>([]);
   const [locations, setLocations] = useState<StorageLocation[]>([]);
@@ -50,8 +46,20 @@ export function App() {
   const [cameraMode, setCameraMode] = useState<'filament' | 'printer' | null>(null);
 
   // Filament form state
-  const [filamentFormOpen, setFilamentFormOpen] = useState(false);
-  const [editingFilament, setEditingFilament] = useState<Filament | null>(null);
+  const [newSpoolOpen, setNewSpoolOpen] = useState(false);
+  const [formLocationId, setFormLocationId] = useState('');
+  const pendingLocation = useRef(new URLSearchParams(window.location.search).get('storage'));
+  const editingFilament = route.spoolId ? filaments.find((filament) => filament.id === route.spoolId) ?? null : null;
+  const missingSpool = Boolean(route.spoolId) && !loading && !editingFilament;
+  const filamentFormOpen = newSpoolOpen || Boolean(editingFilament);
+  const setFilamentFormOpen = (open: boolean) => {
+    setNewSpoolOpen(open);
+    if (!open && route.spoolId) navigate(routeHref('filaments'), { replace: true });
+  };
+  const setEditingFilament = (filament: Filament | null) => {
+    if (filament) navigate(routeHref('filaments', filament.id));
+    else if (route.spoolId) navigate(routeHref('filaments'), { replace: true });
+  };
   const [captureDraft, setCaptureDraft] = useState<FilamentDraftFromCapture | null>(null);
 
   // QR modal state
@@ -63,14 +71,17 @@ export function App() {
   const [pendingPrinterPhoto, setPendingPrinterPhoto] = useState<string | null>(null);
 
   // Toast feedback
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ message: string; tone: 'success' | 'error' } | null>(null);
 
   const showToast = useCallback((message: string) => {
-    setToast(message);
+    setToast({ message, tone: 'success' });
+  }, []);
+  const showError = useCallback((message: string) => {
+    setToast({ message, tone: 'error' });
   }, []);
 
   useEffect(() => {
-    if (!toast) return;
+    if (!toast || toast.tone === 'error') return;
     const timer = window.setTimeout(() => setToast(null), 3400);
     return () => window.clearTimeout(timer);
   }, [toast]);
@@ -87,8 +98,21 @@ export function App() {
       setPrinters(pList);
       setLocations(lList);
       setConfigStatus(status);
+      const requested = pendingLocation.current;
+      if (requested !== null) {
+        pendingLocation.current = null;
+        const url = new URL(window.location.href);
+        url.searchParams.delete('storage');
+        window.history.replaceState(window.history.state, '', url);
+        if (lList.some((location) => location.id === requested)) {
+          setFormLocationId(requested);
+          setFilamentFormOpen(true);
+        } else {
+          showError('This storage location is no longer available.');
+        }
+      }
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to load inventory');
+      showError(err instanceof Error ? err.message : 'Failed to load inventory');
     } finally {
       setLoading(false);
     }
@@ -98,10 +122,6 @@ export function App() {
     void loadAllData();
   }, [loadAllData]);
 
-  const totalOverdue = useMemo(
-    () => printers.reduce((sum, p) => sum + p.overdueCount, 0),
-    [printers]
-  );
 
   const handleSeedSample = async () => {
     setSeedingSample(true);
@@ -110,7 +130,7 @@ export function App() {
       await loadAllData();
       showToast('Loaded sample spools, printers, and maintenance schedules');
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not load sample data');
+      showError(err instanceof Error ? err.message : 'Could not load sample data');
     } finally {
       setSeedingSample(false);
     }
@@ -126,15 +146,36 @@ export function App() {
     setFilamentFormOpen(true);
   };
 
-  const handleQuickAdjustWeight = async (filament: Filament, deltaG: number) => {
-    const nextWeight = Math.max(0, filament.remainingWeightG + deltaG);
-    try {
-      await api.updateFilament(filament.id, { remainingWeightG: nextWeight });
-      await loadAllData();
-      showToast(`${filament.brand} ${filament.colorName} updated to ${nextWeight}g remaining`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to adjust weight');
-    }
+  const weightQueue = useRef(new Map<string, { latest: number; settled: number; weight: number; chain: Promise<unknown> }>());
+
+  const handleQuickAdjustWeight = (filament: Filament, deltaG: number) => {
+    const entry = weightQueue.current.get(filament.id) ?? { latest: 0, settled: 0, weight: filament.remainingWeightG, chain: Promise.resolve() };
+    const previous = entry.settled === entry.latest ? filament.remainingWeightG : entry.weight;
+    const nextWeight = Math.max(0, previous + deltaG);
+    const ticket = entry.latest + 1;
+    const apply = (remainingWeightG: number) =>
+      setFilaments((current) => current.map((item) => item.id === filament.id ? { ...item, remainingWeightG } : item));
+    apply(nextWeight);
+    const chain = entry.chain.then(async () => {
+      try {
+        const saved = await api.updateFilament(filament.id, { remainingWeightG: nextWeight });
+        if (weightQueue.current.get(filament.id)?.latest === ticket) {
+          setFilaments((current) => current.map((item) => item.id === saved.id ? saved : item));
+          showToast(`${saved.brand} ${saved.colorName}: ${saved.remainingWeightG} g left`);
+        }
+      } catch (err) {
+        const current = weightQueue.current.get(filament.id);
+        if (current?.latest === ticket) {
+          weightQueue.current.set(filament.id, { ...current, weight: previous });
+          apply(previous);
+        }
+        showError(err instanceof Error ? `Weight not saved: ${err.message}` : 'Weight not saved. Try again.');
+      } finally {
+        const current = weightQueue.current.get(filament.id);
+        if (current) current.settled = Math.max(current.settled, ticket);
+      }
+    });
+    weightQueue.current.set(filament.id, { latest: ticket, settled: entry.settled, weight: nextWeight, chain });
   };
 
   const handleConfirmLocation = async (filament: Filament) => {
@@ -143,12 +184,12 @@ export function App() {
       setFilaments((current) => current.map((item) => item.id === confirmed.id ? confirmed : item));
       showToast(`${confirmed.brand} ${confirmed.colorName} is still at ${confirmed.location}`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Could not confirm that location');
+      showError(err instanceof Error ? err.message : 'Could not confirm that location');
     }
   };
 
     const handleDeleteFilament = async (filament: Filament) => {
-    if (!window.confirm(`Delete ${filament.brand} ${filament.colorName} (${filament.material})?`)) {
+    if (!(await confirm('Delete this spool?', `${filament.brand} ${filament.colorName} (${filament.material}) and its photo will be removed.`))) {
       return;
     }
     try {
@@ -156,16 +197,12 @@ export function App() {
       await loadAllData();
       showToast(`Deleted ${filament.brand} ${filament.colorName}`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to delete filament');
+      showError(err instanceof Error ? err.message : 'Failed to delete filament');
     }
   };
 
   const handleDeletePrinter = async (printer: PrinterWithDetails) => {
-    if (
-      !window.confirm(
-        `Delete printer "${printer.name}" and its maintenance schedule? Any loaded spools will remain in filament inventory.`
-      )
-    ) {
+    if (!(await confirm(`Delete ${printer.name}?`, 'Its maintenance schedule will be removed. Loaded spools stay in your inventory.'))) {
       return;
     }
     try {
@@ -173,270 +210,101 @@ export function App() {
       await loadAllData();
       showToast(`Deleted ${printer.name}`);
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Failed to delete printer');
+      showError(err instanceof Error ? err.message : 'Failed to delete printer');
     }
   };
 
+  const openManualSpool = () => {
+    setEditingFilament(null);
+    setCaptureDraft(null);
+    setBarcodeMatch(null);
+    setFormLocationId('');
+    setFilamentFormOpen(true);
+  };
+
   return (
-    <div className="min-h-dvh bg-[#F6F6F4] pb-24 text-[#14161A] md:pb-10">
-      {/* Top Header */}
-      <header className="sticky top-0 z-30 border-b border-zinc-200/80 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-zinc-900 text-orange-500 shadow-xs">
-              <Disc3 className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-sm font-bold tracking-tight text-zinc-900 sm:text-base">
-                3D Inventory
-              </h1>
-              <p className="text-[11px] text-zinc-500">Filaments &amp; Printer Maintenance</p>
-            </div>
+    <div className="min-h-dvh bg-canvas pb-10 text-zinc-950">
+      <WorkshopNavigation section={activeTab} onNavigate={() => {
+        window.scrollTo(0, 0);
+      }} onManual={openManualSpool} onPhoto={() => setCameraMode('filament')}
+        onBarcode={() => setBarcodeOpen(true)} onImport={() => setImportOpen(true)} />
+      <div className="lg:ml-60">
+        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+          <div className="mb-6 space-y-1.5 lg:mb-8">
+            <h1 className="text-3xl font-semibold tracking-tight">{activeTab === 'filaments' ? 'Filament inventory' : activeTab === 'locations' ? 'Storage locations' : 'Printers'}</h1>
+            <p className="text-sm text-zinc-600">{activeTab === 'filaments' ? 'See what you have, how much is left, and where it’s stored.' : activeTab === 'locations' ? 'Organize the places where you keep your spools.' : 'Manage your printers and see what maintenance is due.'}</p>
           </div>
-
-          {/* Desktop Navigation Tabs */}
-          <nav
-            aria-label="Primary navigation"
-            className="hidden items-center gap-1 rounded-xl bg-zinc-100 p-1 md:flex"
-          >
-            <button
-              type="button"
-              onClick={() => setActiveTab('filaments')}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${
-                activeTab === 'filaments'
-                  ? 'bg-white text-zinc-900 shadow-2xs'
-                  : 'text-zinc-600 hover:text-zinc-900'
-              }`}
-            >
-              <Disc3 className="h-4 w-4" />
-              Filaments
-              <span className="rounded-full bg-zinc-200/80 px-1.5 py-0.5 text-[11px] text-zinc-700">
-                {filaments.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('printers')}
-              className={`inline-flex items-center gap-2 rounded-lg px-4 py-1.5 text-sm font-semibold transition-colors ${
-                activeTab === 'printers'
-                  ? 'bg-white text-zinc-900 shadow-2xs'
-                  : 'text-zinc-600 hover:text-zinc-900'
-              }`}
-            >
-              <Printer className="h-4 w-4" />
-              Printers &amp; Maintenance
-              {totalOverdue > 0 && (
-                <span className="rounded-full bg-red-600 px-1.5 py-0.5 text-[11px] font-bold text-white">
-                  {totalOverdue}
-                </span>
-              )}
-            </button>
-          </nav>
-
-          {/* Header Actions */}
-          <div className="flex items-center gap-2">
-            <span
-              title={
-                configStatus.visionConfigured
-                  ? `Server AI vision enabled (${configStatus.visionProvider})`
-                  : 'Using local color extraction fallback (no AI vision API key configured)'
+          {missingSpool && (
+            <p role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+              That spool isn’t in your inventory anymore. <a className="font-semibold underline" href={routeHref('filaments')}>Show all spools</a>
+            </p>
+          )}
+          {activeTab === 'filaments' ? (
+            <FilamentList
+              filaments={filaments}
+              printers={printers}
+              loading={loading}
+              staleLocationIds={
+                new Set(filaments.filter((f) => locationNeedsConfirm(f.locationConfirmedAt)).map((f) => f.id))
               }
-              className={`hidden items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold lg:inline-flex ${
-                configStatus.visionConfigured
-                  ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                  : 'bg-zinc-100 text-zinc-600 ring-1 ring-zinc-200'
-              }`}
-            >
-              <Sparkles className="h-3 w-3" />
-              {configStatus.visionConfigured
-                ? `Vision: ${configStatus.visionProvider}`
-                : 'Local Color Fallback'}
-            </span>
-
-            {activeTab === 'filaments' ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setEditingFilament(null);
-                    setCaptureDraft(null);
-                    setFilamentFormOpen(true);
-                  }}
-                  className="hidden items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 sm:inline-flex"
-                >
-                  <Plus className="h-4 w-4" />
-                  Manual
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setBarcodeOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 sm:inline-flex"
-                >
-                  <Barcode className="h-4 w-4" />
-                  Barcode
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setImportOpen(true)}
-                  className="hidden items-center gap-1.5 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 hover:bg-zinc-50 sm:inline-flex"
-                >
-                  <FileSpreadsheet className="h-4 w-4" />
-                  Import
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCameraMode('filament')}
-                  className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-orange-700 sm:text-sm"
-                >
-                  <Camera className="h-4 w-4" />
-                  <span>Scan Spool</span>
-                </button>
-              </>
+              onConfirmLocation={(filament) => void handleConfirmLocation(filament)}
+              onScanNew={() => setCameraMode('filament')}
+              onAddManual={openManualSpool}
+              onEdit={(filament) => {
+                setCaptureDraft(null);
+                setEditingFilament(filament);
+              }}
+              onDelete={(filament) => void handleDeleteFilament(filament)}
+              onQuickAdjustWeight={handleQuickAdjustWeight}
+              onShowQr={(filament) => setQrFilament(filament)}
+              onSeedSample={filaments.length === 0 && printers.length === 0 ? handleSeedSample : undefined}
+              seedingSample={seedingSample}
+            />
+          ) : activeTab === 'locations' ? (
+            route.locationId ? (
+              <LocationDetail locationId={route.locationId} locations={locations} spools={filaments} onAddHere={(locationId) => {
+                openManualSpool();
+                setFormLocationId(locationId);
+              }} />
             ) : (
-              <button
-                type="button"
-                onClick={() => {
-                  setEditingPrinter(null);
-                  setPendingPrinterPhoto(null);
-                  setPrinterFormOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-orange-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-orange-700 sm:text-sm"
-              >
-                <Plus className="h-4 w-4" />
-                <span>Add Printer</span>
-              </button>
-            )}
-          </div>
-        </div>
-      </header>
+              <LocationManager locations={locations} spools={filaments} onChanged={() => void loadAllData()} onToast={showToast} />
+            )
+          ) : (
+            <PrinterList
+              printers={printers}
+              loading={loading}
+              onAddPrinter={() => {
+                setEditingPrinter(null);
+                setPendingPrinterPhoto(null);
+                setPrinterFormOpen(true);
+              }}
+              onEditPrinter={(printer) => {
+                setEditingPrinter(printer);
+                setPendingPrinterPhoto(null);
+                setPrinterFormOpen(true);
+              }}
+              onDeletePrinter={(printer) => void handleDeletePrinter(printer)}
+              onRefresh={loadAllData}
+              onToast={showToast}
+            />
+          )}
+        </main>
+      </div>
 
-      {/* Main Content */}
-      <main className="mx-auto max-w-6xl px-4 pt-5 sm:px-6">
-        {activeTab === 'filaments' ? (
-          <FilamentList
-            filaments={filaments}
-            printers={printers}
-            loading={loading}
-            locationManager={
-              <LocationManager locations={locations} onChanged={() => void loadAllData()} onToast={showToast} />
-            }
-            staleLocationIds={
-              new Set(filaments.filter((f) => locationNeedsConfirm(f.locationConfirmedAt)).map((f) => f.id))
-            }
-            onConfirmLocation={(filament) => void handleConfirmLocation(filament)}
-            onScanNew={() => setCameraMode('filament')}
-            onAddManual={() => {
-              setEditingFilament(null);
-              setCaptureDraft(null);
-              setFilamentFormOpen(true);
-            }}
-            onEdit={(filament) => {
-              setEditingFilament(filament);
-              setCaptureDraft(null);
-              setFilamentFormOpen(true);
-            }}
-            onDelete={(filament) => void handleDeleteFilament(filament)}
-            onQuickAdjustWeight={(filament, delta) => void handleQuickAdjustWeight(filament, delta)}
-            onShowQr={(filament) => setQrFilament(filament)}
-            onSeedSample={filaments.length === 0 && printers.length === 0 ? handleSeedSample : undefined}
-            seedingSample={seedingSample}
-          />
-        ) : (
-          <PrinterList
-            printers={printers}
-            loading={loading}
-            onAddPrinter={() => {
-              setEditingPrinter(null);
-              setPendingPrinterPhoto(null);
-              setPrinterFormOpen(true);
-            }}
-            onEditPrinter={(printer) => {
-              setEditingPrinter(printer);
-              setPendingPrinterPhoto(null);
-              setPrinterFormOpen(true);
-            }}
-            onDeletePrinter={(printer) => void handleDeletePrinter(printer)}
-            onRefresh={loadAllData}
-            onToast={showToast}
-          />
-        )}
-      </main>
-
-      {/* Mobile Bottom Navigation */}
-      <nav
-        aria-label="Mobile navigation"
-        className="safe-bottom fixed inset-x-0 bottom-0 z-30 border-t border-zinc-200 bg-white/95 backdrop-blur-md md:hidden"
-      >
-        <div className="mx-auto flex max-w-md items-center justify-center gap-2 px-3 pt-2">
-          <button
-            type="button"
-            onClick={() => setBarcodeOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-zinc-700"
-          >
-            <Barcode className="h-3.5 w-3.5" />
-            Barcode
-          </button>
-          <button
-            type="button"
-            onClick={() => setImportOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-full border border-zinc-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-zinc-700"
-          >
-            <FileSpreadsheet className="h-3.5 w-3.5" />
-            Import a list
-          </button>
-        </div>
-        <div className="mx-auto grid max-w-md grid-cols-3 items-center px-3 pt-1">
-          <button
-            type="button"
-            onClick={() => setActiveTab('filaments')}
-            className={`flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold ${
-              activeTab === 'filaments' ? 'text-orange-600' : 'text-zinc-500'
-            }`}
-          >
-            <Disc3 className="h-5 w-5" />
-            Filaments
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setCameraMode('filament')}
-            className="mx-auto -mt-5 flex h-14 w-14 flex-col items-center justify-center rounded-2xl bg-orange-600 text-white shadow-lg shadow-orange-600/30 active:scale-95"
-            aria-label="Scan filament spool"
-          >
-            <Camera className="h-6 w-6" />
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setActiveTab('printers')}
-            className={`relative flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-[11px] font-semibold ${
-              activeTab === 'printers' ? 'text-orange-600' : 'text-zinc-500'
-            }`}
-          >
-            <div className="relative">
-              <Printer className="h-5 w-5" />
-              {totalOverdue > 0 && (
-                <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white">
-                  {totalOverdue}
-                </span>
-              )}
-            </div>
-            Printers
-          </button>
-        </div>
-      </nav>
-
-      {/* Modals */}
       <FilamentFormModal
         open={filamentFormOpen}
         editingFilament={editingFilament}
         captureDraft={captureDraft}
         barcodeMatch={barcodeMatch}
         printers={printers}
-          locations={locations}
-          onClose={() => {
+        locations={locations}
+        onLocationsChanged={() => void loadAllData()}
+        onLocationToast={showToast}
+        initialLocationId={formLocationId}
+        onClose={() => {
+          setFormLocationId('');
           setFilamentFormOpen(false);
-            setEditingFilament(null);
+          setEditingFilament(null);
           setCaptureDraft(null);
           setBarcodeMatch(null);
         }}
@@ -445,6 +313,7 @@ export function App() {
           setCameraMode('filament');
         }}
         onSaved={(saved, isEdit) => {
+          setFormLocationId('');
           setFilamentFormOpen(false);
           setEditingFilament(null);
           setCaptureDraft(null);
@@ -501,6 +370,10 @@ export function App() {
       <BarcodeScanModal
         open={barcodeOpen}
         onClose={() => setBarcodeOpen(false)}
+        onLabel={(scan) => {
+          setBarcodeOpen(false);
+          navigate(routeHref(scan.kind === 'spool' ? 'filaments' : 'locations', scan.id));
+        }}
         onManual={() => {
           setBarcodeOpen(false);
           setEditingFilament(null);
@@ -527,16 +400,21 @@ export function App() {
         }}
       />
 
-      {/* Toast Notification */}
       {toast && (
         <div
-          role="status"
-          className="fixed right-4 bottom-24 z-50 flex items-center gap-2 rounded-xl bg-zinc-900 px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-6"
+          role={toast.tone === 'error' ? 'alert' : 'status'}
+          className={`fixed right-4 bottom-24 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-6 ${toast.tone === 'error' ? 'bg-danger' : 'bg-zinc-900'}`}
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
-          <span>{toast}</span>
+          {toast.tone === 'error' ? <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />}
+          <span>{toast.message}</span>
+          {toast.tone === 'error' && (
+            <button type="button" onClick={() => setToast(null)} className="-my-1 -mr-2 grid size-9 place-items-center rounded-lg hover:bg-white/15" aria-label="Dismiss">
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }

@@ -7,6 +7,7 @@ import {
   type PrinterWithDetails,
 } from '../../shared/types';
 import { api } from '../lib/api';
+import { Sheet } from './ui/Sheet';
 
 const NOZZLE_PRESETS = [0.2, 0.4, 0.6, 0.8];
 
@@ -112,13 +113,7 @@ export function PrinterFormModal({
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/60 p-0 backdrop-blur-xs sm:items-center sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-label={editingPrinter ? 'Edit 3D printer' : 'Add 3D printer'}
-    >
-      <div className="flex max-h-[92dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl bg-white shadow-2xl sm:rounded-2xl">
+    <Sheet label={editingPrinter ? 'Edit 3D printer' : 'Add 3D printer'} className="flex max-w-lg flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl" onClose={onClose}>
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div>
             <h2 className="text-base font-semibold text-zinc-900">
@@ -157,7 +152,7 @@ export function PrinterFormModal({
                 <p className="text-xs font-semibold text-zinc-900">
                   {previewSrc ? 'Printer photo attached' : 'Add a printer photo'}
                 </p>
-                <p className="mt-0.5 text-[11px] text-zinc-500">
+                <p className="mt-0.5 text-2xs text-zinc-500">
                   Snap with your phone camera or upload from gallery.
                 </p>
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -199,7 +194,7 @@ export function PrinterFormModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Bambu X1C — Workbench"
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/20"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
               />
             </div>
 
@@ -217,7 +212,7 @@ export function PrinterFormModal({
                   value={brand}
                   onChange={(e) => setBrand(e.target.value)}
                   placeholder="e.g. Bambu Lab, Prusa"
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500"
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
                 />
               </div>
               <div>
@@ -233,7 +228,7 @@ export function PrinterFormModal({
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder="e.g. X1-Carbon, MK4S"
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500"
+                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
                 />
               </div>
             </div>
@@ -269,7 +264,7 @@ export function PrinterFormModal({
                   max={2.0}
                   value={nozzleSizeMm}
                   onChange={(e) => setNozzleSizeMm(Number(e.target.value))}
-                  className="w-24 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 outline-none focus:border-orange-500"
+                  className="w-24 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 outline-none focus:border-accent"
                 />
               </div>
             </div>
@@ -285,7 +280,7 @@ export function PrinterFormModal({
                     onClick={() => setStatus(st)}
                     className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                       status === st
-                        ? 'border-orange-500 bg-orange-50 text-orange-900'
+                        ? 'border-accent bg-accent-soft/60 text-accent-strong'
                         : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
                     }`}
                   >
@@ -309,7 +304,7 @@ export function PrinterFormModal({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Nozzle material, build plate, mods, enclosure..."
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-orange-500"
+                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
               />
             </div>
 
@@ -331,7 +326,7 @@ export function PrinterFormModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-orange-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-orange-700 disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover disabled:opacity-60"
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -342,7 +337,6 @@ export function PrinterFormModal({
             </button>
           </div>
         </form>
-      </div>
-    </div>
+    </Sheet>
   );
 }

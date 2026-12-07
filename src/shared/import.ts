@@ -1,6 +1,5 @@
 import { FILAMENT_MATERIALS, type FilamentInput, type FilamentMaterial } from './types';
 import {
-  DEFAULT_LOCATION_ROOT,
   MAX_LOCATION_LEVELS,
   splitLocationPath,
 } from './locations';
@@ -156,9 +155,7 @@ export function mapImportRows(table: ParsedTable, columnMap: ImportColumnMap): I
     const quantity = !quantityRaw ? 1 : /^\d+$/.test(quantityRaw) ? Number(quantityRaw) : NaN;
     const notes = cell(row, columnMap.notes);
     const locationParts = splitLocationPath(cell(row, columnMap.location));
-    const storedParts =
-      locationParts.length === 1 ? [DEFAULT_LOCATION_ROOT, ...locationParts] : locationParts;
-    const location = storedParts.join(' / ');
+    const location = locationParts.join(' / ');
 
     if (!brand) return { rowNumber: index + 2, input: null, error: 'Brand is empty.' };
     if (!colorName) return { rowNumber: index + 2, input: null, error: 'Color is empty.' };
@@ -174,7 +171,7 @@ export function mapImportRows(table: ParsedTable, columnMap: ImportColumnMap): I
     if (brand.length > 120 || colorName.length > 120 || location.length > 400 || notes.length > 2000) {
       return { rowNumber: index + 2, input: null, error: 'Brand, color, location, or notes is too long.' };
     }
-    if (storedParts.length > MAX_LOCATION_LEVELS) {
+    if (locationParts.length > MAX_LOCATION_LEVELS) {
       return { rowNumber: index + 2, input: null, error: 'Location has more than 6 levels.' };
     }
 

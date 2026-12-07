@@ -1,9 +1,8 @@
 import {
-  DEFAULT_LOCATION_ROOT,
+  DEFAULT_FILAMENT_LOCATION,
   locationDepth,
   locationPathFor,
   MAX_LOCATION_LEVELS,
-  MIN_LOCATION_LEVELS,
   type StorageLocation,
   type StorageLocationInput,
 } from '../shared/locations';
@@ -30,7 +29,6 @@ import {
   todayIsoDate,
 } from './maintenance';
 
-export const DEFAULT_FILAMENT_LOCATION = `${DEFAULT_LOCATION_ROOT} / Shelf 1 / Bin 1`;
 
 interface FilamentRow {
   id: string;
@@ -399,10 +397,6 @@ export class D1InventoryStore {
       const locations = await this.readLocations();
       const path = locationPathFor(locations, locationId);
       if (!path) throw new LocationError('That storage location no longer exists.');
-      const depth = locationDepth(locations, locationId);
-      if (depth < MIN_LOCATION_LEVELS) {
-        throw new LocationError('A spool needs a location at least 2 levels deep.');
-      }
       return { location: path, locationId };
     }
     const typed = location?.trim() || DEFAULT_FILAMENT_LOCATION;
@@ -508,15 +502,22 @@ export class D1InventoryStore {
   async deleteLocation(id: string): Promise<boolean> {
     const locations = await this.readLocations();
     if (!locations.some((location) => location.id === id)) return false;
-    await this.db.prepare('DELETE FROM locations WHERE id = ?').bind(id).run();
-    await this.rewriteFilamentLocationPaths();
+    const result = await this.db.prepare(`
+      WITH RECURSIVE branch(id) AS (
+        SELECT id FROM locations WHERE id = ?
+        UNION ALL
+        SELECT locations.id FROM locations JOIN branch ON locations.parent_id = branch.id
+      )
+      DELETE FROM locations WHERE id = ?
+      AND NOT EXISTS (SELECT 1 FROM filaments JOIN branch ON filaments.location_id = branch.id)
+    `).bind(id, id).run();
+    if (!result.meta.changes) throw new LocationError('Move the spools in this location and its sublocations before removing it.');
     return true;
   }
 
   async ensureLocationPath(path: string): Promise<{ id: string; path: string } | null> {
-    const typed = path.split('/').map((part) => part.trim()).filter(Boolean);
-    const names = typed.length === 1 ? [DEFAULT_LOCATION_ROOT, ...typed] : typed;
-    if (names.length < MIN_LOCATION_LEVELS) return null;
+    const names = path.split('/').map((part) => part.trim()).filter(Boolean);
+    if (!names.length) return null;
     let parentId: string | null = null;
     for (const name of names.slice(0, MAX_LOCATION_LEVELS)) {
       const locations = await this.readLocations();

@@ -44,3 +44,13 @@ export function isLightHex(hex: string): boolean {
   const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
   return luminance > 0.72;
 }
+
+export const LOW_STOCK_FRACTION = 0.2;
+
+export function remainingFraction(spool: { remainingWeightG: number; freshWeightG: number }): number {
+  return spool.freshWeightG > 0 ? Math.min(1, spool.remainingWeightG / spool.freshWeightG) : 0;
+}
+
+export function isLowStock(spool: { remainingWeightG: number; freshWeightG: number }): boolean {
+  return remainingFraction(spool) <= LOW_STOCK_FRACTION;
+}

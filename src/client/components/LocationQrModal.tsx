@@ -2,14 +2,17 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import QRCode from 'qrcode';
 import type { LocationNode } from '../../shared/locations';
+import { Sheet } from './ui/Sheet';
 
 interface LocationQrModalProps {
   node: LocationNode | null;
   onClose: () => void;
 }
 
-export function buildLocationQrPayload(node: LocationNode): string {
-  return JSON.stringify({ v: 1, kind: 'location', id: node.id, path: node.path });
+function buildLocationQrPayload(node: LocationNode): string {
+  const url = new URL(window.location.pathname, window.location.origin);
+  url.searchParams.set('storage', node.id);
+  return url.href;
 }
 
 export function LocationQrModal({ node, onClose }: LocationQrModalProps) {
@@ -29,8 +32,7 @@ export function LocationQrModal({ node, onClose }: LocationQrModalProps) {
   if (!node) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-zinc-950/50 p-0 sm:items-center sm:p-6">
-      <div className="w-full max-w-sm rounded-t-3xl bg-white p-5 shadow-xl sm:rounded-3xl">
+    <Sheet label={`QR label for ${node.path}`} className="max-w-sm rounded-t-2xl p-5 sm:rounded-2xl" onClose={onClose}>
         <div className="mb-3 flex items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-zinc-900">Location QR</h2>
@@ -41,14 +43,15 @@ export function LocationQrModal({ node, onClose }: LocationQrModalProps) {
           </button>
         </div>
         {dataUrl ? (
-          <img src={dataUrl} alt={`QR code for ${node.path}`} className="mx-auto w-full max-w-64 rounded-xl" />
+          <a href={buildLocationQrPayload(node)} aria-label={`Add a spool at ${node.path}`} className="mx-auto block w-full max-w-64">
+            <img src={dataUrl} alt={`QR code for ${node.path}`} className="w-full rounded-xl" />
+          </a>
         ) : (
           <div className="h-64 animate-pulse rounded-xl bg-zinc-100" />
         )}
         <p className="mt-3 text-center text-xs text-zinc-500">
-          Stick this on the bin. Scanning it is not wired up yet; it carries the location id and path.
+          Scan with your phone camera to open a new spool form with this location selected.
         </p>
-      </div>
-    </div>
+    </Sheet>
   );
 }
