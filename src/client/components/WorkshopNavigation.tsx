@@ -1,17 +1,19 @@
-import { useRef } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { routeHref } from '../lib/route';
-import { Barcode, Camera, Disc3, FileSpreadsheet, MapPin, Menu, Plus, Printer, X } from 'lucide-react';
+import { Barcode, Camera, Disc3, FileSpreadsheet, MapPin, PenLine, Plus, Printer, ScanLine } from 'lucide-react';
 
 export type WorkshopSection = 'filaments' | 'locations' | 'printers';
 
 const sections = [
   { id: 'filaments', label: 'Filament', icon: Disc3 },
-  { id: 'locations', label: 'Storage locations', icon: MapPin },
+  { id: 'locations', label: 'Locations', icon: MapPin },
   { id: 'printers', label: 'Printers', icon: Printer },
 ] as const;
 
 interface WorkshopNavigationProps {
   section: WorkshopSection;
+  spoolCount: number;
+  overdueCount: number;
   onNavigate: (section: WorkshopSection) => void;
   onManual: () => void;
   onPhoto: () => void;
@@ -19,62 +21,104 @@ interface WorkshopNavigationProps {
   onImport: () => void;
 }
 
-export function WorkshopNavigation({ section, onNavigate, onManual, onPhoto, onBarcode, onImport }: WorkshopNavigationProps) {
-  const drawer = useRef<HTMLDialogElement>(null);
+const dockButton = 'group relative grid size-11 place-items-center rounded-full text-[#f6f6f4] transition-colors duration-200 hover:bg-white/12 focus-visible:outline-[#f6f6f4]';
+const tooltip = 'pointer-events-none absolute left-full top-1/2 ml-3 hidden -translate-y-1/2 whitespace-nowrap rounded-full bg-ink px-3 py-1.5 text-xs font-semibold text-[#f6f6f4] opacity-0 shadow-float transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 lg:block';
+
+function SectionTabs({ section, spoolCount, overdueCount, onNavigate, className }: Pick<WorkshopNavigationProps, 'section' | 'spoolCount' | 'overdueCount' | 'onNavigate'> & { className: string }) {
+  const track = useRef<HTMLDivElement>(null);
+  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
+
+  useLayoutEffect(() => {
+    const element = track.current;
+    if (!element) return;
+    const measure = () => {
+      const active = element.querySelector<HTMLElement>('[aria-current="page"]');
+      setPill(active ? { x: active.offsetLeft, w: active.offsetWidth } : null);
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    void document.fonts?.ready.then(measure);
+    return () => observer.disconnect();
+  }, [section, spoolCount, overdueCount]);
+
+  const badge = (id: WorkshopSection) => {
+    const count = id === 'filaments' ? spoolCount : id === 'printers' ? overdueCount : 0;
+    if (!count) return null;
+    const active = section === id;
+    const tone = id === 'printers' ? (active ? 'bg-down-soft text-down' : 'bg-down text-white') : active ? 'bg-white/18 text-[#f6f6f4]' : 'bg-well text-muted';
+    return <span className={`min-w-5 rounded-full px-1.5 text-center text-2xs font-semibold leading-5 tabular-nums ${tone}`} aria-label={id === 'printers' ? `${count} overdue` : `${count} spools`}>{count}</span>;
+  };
+
+  return (
+    <nav aria-label="Workshop" className={className}>
+      <div ref={track} className="glass relative flex rounded-full p-1">
+        {pill && <span aria-hidden="true" className="absolute top-1 bottom-1 left-0 rounded-full bg-ink shadow-[0_8px_18px_-10px_rgb(0_0_0/0.6)] transition-[transform,width] duration-500 ease-expo" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
+        {sections.map(({ id, label, icon: Icon }) => (
+          <a key={id} href={routeHref(id)} aria-current={section === id ? 'page' : undefined} onClick={() => onNavigate(id)}
+            className={`relative z-10 flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm font-semibold sm:gap-2 sm:px-4 transition-colors duration-300 ${section === id ? 'text-[#f6f6f4]' : 'text-muted hover:text-ink'}`}>
+            <Icon size={16} className="shrink-0 max-[400px]:hidden" aria-hidden="true" />{label}{badge(id)}
+          </a>
+        ))}
+      </div>
+    </nav>
+  );
+}
+
+export function WorkshopNavigation({ section, spoolCount, overdueCount, onNavigate, onManual, onPhoto, onBarcode, onImport }: WorkshopNavigationProps) {
   const intake = useRef<HTMLDetailsElement>(null);
-  const links = (close?: () => void) => sections.map(({ id, label, icon: Icon }) => (
-    <a key={id} href={routeHref(id)} aria-current={section === id ? 'page' : undefined}
-      onClick={() => { close?.(); onNavigate(id); }}
-      className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-medium ${section === id ? 'bg-accent-soft text-accent-strong' : 'text-zinc-700 hover:bg-zinc-100'}`}>
-      <Icon size={18} aria-hidden="true" /> {label}
-    </a>
-  ));
-  const brand = <div className="flex items-center gap-3 font-semibold text-zinc-950"><span className="grid size-9 place-items-center rounded-lg bg-zinc-900 text-orange-300"><Disc3 size={20} aria-hidden="true" /></span>3D Inventory</div>;
   const actions = [
-    { label: 'Enter details manually', icon: Plus, run: onManual },
+    { label: 'Enter details manually', icon: PenLine, run: onManual },
     { label: 'Take or upload a photo', icon: Camera, run: onPhoto },
     { label: 'Look up a barcode', icon: Barcode, run: onBarcode },
     { label: 'Import a list', icon: FileSpreadsheet, run: onImport },
   ];
+  const tabs = { section, spoolCount, overdueCount, onNavigate };
 
   return (
     <>
-      <aside className="fixed inset-y-0 left-0 z-20 hidden w-60 flex-col gap-8 border-r border-zinc-200 bg-white p-5 lg:flex">
-        {brand}
-        <nav aria-label="Workshop" className="grid gap-1">{links()}</nav>
-      </aside>
-      <dialog ref={drawer} aria-label="Workshop navigation" className="fixed inset-y-0 left-0 m-0 h-dvh max-h-none w-72 max-w-[85vw] bg-white p-5 backdrop:bg-zinc-950/45" onClick={(event) => {
-        if (event.target !== event.currentTarget) return;
-        const bounds = event.currentTarget.getBoundingClientRect();
-        if (event.clientX > bounds.right) drawer.current?.close();
-      }}>
-        <div className="mb-7 flex items-center justify-between gap-2">
-          {brand}
-          <button type="button" aria-label="Close navigation" className="grid size-11 place-items-center rounded-lg hover:bg-zinc-100" onClick={() => drawer.current?.close()}><X size={19} /></button>
+      <header className="sticky top-0 z-30 bg-canvas/72 backdrop-blur-xl">
+        <div className="mx-auto flex min-h-[72px] max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6 lg:pl-28 lg:pr-8">
+          <a href={routeHref('filaments')} onClick={() => onNavigate('filaments')} className="flex min-w-0 items-center gap-3 rounded-[13px]">
+            <span className="grid size-10 shrink-0 place-items-center rounded-[13px] bg-ink text-[#f6f6f4]"><Disc3 size={20} aria-hidden="true" /></span>
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-[15px] font-semibold tracking-tight text-ink">3D Inventory</span>
+              <span className="block truncate text-xs text-faint">Filament, places and printers</span>
+            </span>
+          </a>
+          <SectionTabs {...tabs} className="hidden md:block" />
+          <span className="hidden w-[188px] lg:block" aria-hidden="true" />
         </div>
-        <nav aria-label="Workshop" className="grid gap-1">{links(() => drawer.current?.close())}</nav>
-      </dialog>
-      <header className="sticky top-0 z-30 flex min-h-16 items-center justify-between gap-3 border-b border-zinc-200 bg-white px-4 sm:px-6 lg:ml-60 lg:px-8">
-        <div className="flex min-w-0 items-center gap-2 text-sm font-medium text-zinc-700">
-          <button type="button" aria-label="Open navigation" aria-haspopup="dialog" className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-zinc-100 lg:hidden" onClick={() => drawer.current?.showModal()}><Menu size={21} /></button>
-          <span className="truncate">{sections.find(({ id }) => id === section)?.label}</span>
-        </div>
-        <details ref={intake} className="relative shrink-0" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }} onKeyDown={(event) => {
-          if (event.key === 'Escape' && event.currentTarget.open) {
-            event.currentTarget.open = false;
-            event.currentTarget.querySelector('summary')?.focus();
-          }
-        }}>
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-2 rounded-lg bg-accent px-3.5 text-sm font-semibold text-white hover:bg-accent-hover [&::-webkit-details-marker]:hidden"><Plus size={17} aria-hidden="true" /> Add spool</summary>
-          <div className="absolute right-0 top-full mt-2 w-60 rounded-xl border border-zinc-200 bg-white p-1.5 shadow-lg">
-            {actions.map(({ label, icon: Icon, run }) => <button key={label} type="button" onClick={() => {
-              intake.current?.querySelector('summary')?.focus();
-              if (intake.current) intake.current.open = false;
-              run();
-            }} className="flex min-h-11 w-full items-center gap-2.5 rounded-lg px-3 text-left text-sm text-zinc-800 hover:bg-zinc-100"><Icon size={17} aria-hidden="true" />{label}</button>)}
-          </div>
-        </details>
+        <SectionTabs {...tabs} className="px-4 pb-3 md:hidden" />
       </header>
+
+      <div className="fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex justify-center lg:inset-x-auto lg:inset-y-0 lg:left-5 lg:items-center">
+        <div role="toolbar" aria-label="Quick actions" aria-orientation="horizontal" className="flex items-center gap-1 rounded-full bg-ink p-1.5 shadow-float lg:flex-col">
+          <details ref={intake} className="relative" onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget)) event.currentTarget.open = false; }} onKeyDown={(event) => {
+            if (event.key === 'Escape' && event.currentTarget.open) {
+              event.currentTarget.open = false;
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}>
+            <summary className="group relative grid size-11 cursor-pointer list-none place-items-center rounded-full bg-[#f6f6f4] text-ink transition-transform duration-200 hover:scale-105 focus-visible:outline-[#f6f6f4] [&::-webkit-details-marker]:hidden">
+              <Plus size={20} strokeWidth={2.4} aria-hidden="true" /><span className="sr-only">Add spool</span>
+              <span className={tooltip} aria-hidden="true">Add spool</span>
+            </summary>
+            <div className="absolute bottom-full left-1/2 mb-4 w-64 -translate-x-1/2 rounded-[18px] bg-surface p-1.5 shadow-float animate-rise lg:bottom-auto lg:left-full lg:top-1/2 lg:mb-0 lg:ml-5 lg:translate-x-0 lg:-translate-y-1/2">
+              <p className="px-3 pt-2 pb-1 text-2xs font-semibold tracking-wide text-faint uppercase">Add spool</p>
+              {actions.map(({ label, icon: Icon, run }) => <button key={label} type="button" onClick={() => {
+                intake.current?.querySelector('summary')?.focus();
+                if (intake.current) intake.current.open = false;
+                run();
+              }} className="flex min-h-11 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-ink hover:bg-well"><span className="grid size-8 place-items-center rounded-full bg-well"><Icon size={16} aria-hidden="true" /></span>{label}</button>)}
+            </div>
+          </details>
+          <span className="mx-1 h-6 w-px bg-white/15 lg:mx-0 lg:my-1 lg:h-px lg:w-6" aria-hidden="true" />
+          <button type="button" className={dockButton} aria-label="Photo of a spool" onClick={onPhoto}><Camera size={19} aria-hidden="true" /><span className={tooltip} aria-hidden="true">Photo of a spool</span></button>
+          <button type="button" className={dockButton} aria-label="Scan a label or barcode" onClick={onBarcode}><ScanLine size={19} aria-hidden="true" /><span className={tooltip} aria-hidden="true">Scan a label or barcode</span></button>
+          <button type="button" className={dockButton} aria-label="Import a spreadsheet" onClick={onImport}><FileSpreadsheet size={19} aria-hidden="true" /><span className={tooltip} aria-hidden="true">Import a spreadsheet</span></button>
+        </div>
+      </div>
     </>
   );
 }

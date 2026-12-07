@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { AlertTriangle, CheckCircle2, X } from 'lucide-react';
+import { AlertTriangle, Check, X } from 'lucide-react';
 import type { BarcodeMatch } from '../shared/barcode';
 import { locationNeedsConfirm, type StorageLocation } from '../shared/locations';
 import type { ConfigStatus, Filament, PrinterWithDetails } from '../shared/types';
@@ -223,19 +223,19 @@ export function App() {
   };
 
   return (
-    <div className="min-h-dvh bg-canvas pb-10 text-zinc-950">
-      <WorkshopNavigation section={activeTab} onNavigate={() => {
+    <div className="min-h-dvh text-ink">
+      <WorkshopNavigation section={activeTab} spoolCount={filaments.reduce((sum, spool) => sum + spool.quantity, 0)} overdueCount={printers.reduce((sum, printer) => sum + printer.overdueCount, 0)} onNavigate={() => {
         window.scrollTo(0, 0);
       }} onManual={openManualSpool} onPhoto={() => setCameraMode('filament')}
         onBarcode={() => setBarcodeOpen(true)} onImport={() => setImportOpen(true)} />
-      <div className="lg:ml-60">
-        <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-          <div className="mb-6 space-y-1.5 lg:mb-8">
-            <h1 className="text-3xl font-semibold tracking-tight">{activeTab === 'filaments' ? 'Filament inventory' : activeTab === 'locations' ? 'Storage locations' : 'Printers'}</h1>
-            <p className="text-sm text-zinc-600">{activeTab === 'filaments' ? 'See what you have, how much is left, and where it’s stored.' : activeTab === 'locations' ? 'Organize the places where you keep your spools.' : 'Manage your printers and see what maintenance is due.'}</p>
+      <div>
+        <main className="mx-auto max-w-[1320px] px-4 pt-5 pb-[120px] sm:px-6 lg:pt-8 lg:pr-8 lg:pb-16 lg:pl-28">
+          <div className="mb-6 space-y-1.5 animate-land lg:mb-8">
+            <h1 className="text-[28px] leading-[1.1] font-semibold tracking-[-0.025em] sm:text-[38px]">{activeTab === 'filaments' ? 'Filament inventory' : activeTab === 'locations' ? 'Storage locations' : 'Printers'}</h1>
+            <p className="text-[15px] text-muted">{activeTab === 'filaments' ? 'See what you have, how much is left, and where it’s stored.' : activeTab === 'locations' ? 'Organize the places where you keep your spools.' : 'Manage your printers and see what maintenance is due.'}</p>
           </div>
           {missingSpool && (
-            <p role="alert" className="mb-4 rounded-lg border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-950">
+            <p role="alert" className="mb-4 rounded-2xl bg-warn-soft px-4 py-3 text-sm text-warn">
               That spool isn’t in your inventory anymore. <a className="font-semibold underline" href={routeHref('filaments')}>Show all spools</a>
             </p>
           )}
@@ -403,12 +403,12 @@ export function App() {
       {toast && (
         <div
           role={toast.tone === 'error' ? 'alert' : 'status'}
-          className={`fixed right-4 bottom-24 z-50 flex max-w-[calc(100vw-2rem)] items-center gap-2 rounded-xl px-4 py-2.5 text-xs font-semibold text-white shadow-xl md:bottom-6 ${toast.tone === 'error' ? 'bg-danger' : 'bg-zinc-900'}`}
+          className={`fixed bottom-24 left-1/2 z-50 flex w-max max-w-[calc(100vw-2rem)] -translate-x-1/2 animate-rise items-center gap-2.5 rounded-full py-2 pr-5 pl-2 text-sm font-semibold text-[#f6f6f4] shadow-float lg:bottom-8 ${toast.tone === 'error' ? 'bg-danger' : 'bg-ink'}`}
         >
-          {toast.tone === 'error' ? <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" /> : <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden="true" />}
+          <span className={`grid size-7 shrink-0 place-items-center rounded-full ${toast.tone === 'error' ? 'bg-white/18' : 'bg-emerald-400 text-ink'}`} aria-hidden="true">{toast.tone === 'error' ? <AlertTriangle className="h-4 w-4" /> : <Check className="h-4 w-4" strokeWidth={3} />}</span>
           <span>{toast.message}</span>
           {toast.tone === 'error' && (
-            <button type="button" onClick={() => setToast(null)} className="-my-1 -mr-2 grid size-9 place-items-center rounded-lg hover:bg-white/15" aria-label="Dismiss">
+            <button type="button" onClick={() => setToast(null)} className="-my-1 -mr-3 grid size-9 place-items-center rounded-full hover:bg-white/15" aria-label="Dismiss">
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           )}

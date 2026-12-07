@@ -13,13 +13,14 @@ import {
 import type { PrinterStatus, PrinterWithDetails } from '../../shared/types';
 import { formatWeight } from '../lib/format';
 import { MaintenancePanel } from './MaintenancePanel';
+import { Tile } from './StockTiles';
 import { routeHref } from '../lib/route';
 
 const STATUS_BADGE: Record<PrinterStatus, { label: string; className: string }> = {
-  active: { label: 'Active', className: 'bg-emerald-100 text-emerald-800' },
-  idle: { label: 'Idle', className: 'bg-zinc-100 text-zinc-700' },
-  maintenance: { label: 'Maintenance', className: 'bg-amber-100 text-amber-800' },
-  offline: { label: 'Offline', className: 'bg-zinc-200 text-zinc-600' },
+  active: { label: 'Active', className: 'bg-up-soft text-up before:bg-up' },
+  idle: { label: 'Idle', className: 'bg-well text-muted before:bg-faint' },
+  maintenance: { label: 'Maintenance', className: 'bg-warn-soft text-warn before:bg-warn' },
+  offline: { label: 'Offline', className: 'bg-down-soft text-down before:bg-down' },
 };
 
 interface PrinterListProps {
@@ -79,7 +80,7 @@ export function PrinterList({
         {[1, 2].map((i) => (
           <div
             key={i}
-            className="h-40 animate-pulse rounded-2xl border border-zinc-200 bg-white"
+            className="pane h-40 animate-pulse"
           />
         ))}
       </div>
@@ -88,11 +89,11 @@ export function PrinterList({
 
   if (printers.length === 0) {
     return (
-      <div className="mx-auto max-w-lg rounded-2xl border border-zinc-200 bg-white p-7 text-center shadow-xs">
-        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-zinc-100 text-zinc-700">
-          <PrinterIcon className="h-7 w-7" />
+      <div className="pane animate-land px-5 py-8 sm:px-8 sm:py-10">
+        <div className="mb-5 flex size-14 items-center justify-center rounded-2xl bg-ink text-[#f6f6f4]">
+          <PrinterIcon className="h-6 w-6" />
         </div>
-        <h2 className="text-lg font-semibold text-zinc-900">No 3D printers added yet</h2>
+        <h2 className="text-[22px] font-semibold tracking-tight text-ink">No 3D printers added yet</h2>
         <p className="mt-1.5 text-sm text-zinc-500">
           Snap a photo of your printers to track nozzle sizes, loaded filament spools, and
           recurring maintenance like nozzle changes, lubrication, and belt tension checks.
@@ -100,7 +101,7 @@ export function PrinterList({
         <button
           type="button"
           onClick={onAddPrinter}
-          className="mt-5 inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover"
+          className="btn btn-ink mt-6"
         >
           <Plus className="h-4 w-4" />
           Add First Printer
@@ -115,51 +116,20 @@ export function PrinterList({
         <button
           type="button"
           onClick={onAddPrinter}
-          className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-hover"
+          className="btn btn-ink"
         >
           <Plus className="h-4 w-4" />
           Add printer
         </button>
       </div>
-      {/* Maintenance Overview Strip */}
-      <div className="grid grid-cols-3 gap-2.5">
-        <div className="rounded-2xl border border-zinc-200/90 bg-white px-4 py-3 shadow-2xs">
-          <p className="text-2xs font-medium text-zinc-500">Printers</p>
-          <p className="mt-0.5 text-xl font-bold text-zinc-900">{printers.length}</p>
-        </div>
-        <div
-          className={`rounded-2xl border px-4 py-3 shadow-2xs ${
-            summary.overdue > 0
-              ? 'border-red-200 bg-red-50/70'
-              : 'border-zinc-200/90 bg-white'
-          }`}
-        >
-          <p className="text-2xs font-medium text-zinc-600">Overdue Tasks</p>
-          <p
-            className={`mt-0.5 text-xl font-bold ${
-              summary.overdue > 0 ? 'text-red-600' : 'text-emerald-600'
-            }`}
-          >
-            {summary.overdue}
-          </p>
-        </div>
-        <div
-          className={`rounded-2xl border px-4 py-3 shadow-2xs ${
-            summary.dueSoon > 0
-              ? 'border-amber-200 bg-amber-50/70'
-              : 'border-zinc-200/90 bg-white'
-          }`}
-        >
-          <p className="text-2xs font-medium text-zinc-600">Due Soon (7d)</p>
-          <p
-            className={`mt-0.5 text-xl font-bold ${
-              summary.dueSoon > 0 ? 'text-amber-700' : 'text-zinc-900'
-            }`}
-          >
-            {summary.dueSoon}
-          </p>
-        </div>
-      </div>
+      <section aria-label="Maintenance summary" className="grid grid-cols-1 gap-2.5 min-[520px]:grid-cols-3 sm:gap-3">
+        <Tile variant="ink" delay={0} label="Printers" figure={String(printers.length)}
+          pill={{ tone: 'up', text: `${printers.filter((printer) => printer.status === 'active').length} active` }} />
+        <Tile variant="light" delay={70} label="Overdue tasks" figure={String(summary.overdue)}
+          pill={summary.overdue ? { tone: 'down', text: 'Needs attention' } : { tone: 'up', text: 'All caught up' }} />
+        <Tile variant="mid" delay={140} label="Due in 7 days" figure={String(summary.dueSoon)}
+          pill={summary.dueSoon ? { tone: 'warn', text: 'Coming up' } : { tone: 'plain', text: 'Nothing soon' }} />
+      </section>
 
       {/* Printer Cards */}
       <div className="space-y-3.5">
@@ -170,12 +140,12 @@ export function PrinterList({
           return (
             <section
               key={printer.id}
-              className="overflow-hidden rounded-2xl border border-zinc-200/90 bg-white shadow-2xs"
+              className="pane overflow-hidden animate-land [animation-delay:200ms]"
             >
               {/* Printer Header Row */}
               <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-start">
                 <div className="flex items-start gap-3.5 flex-1 min-w-0">
-                  <div className="h-20 w-20 shrink-0 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
+                  <div className="size-20 shrink-0 overflow-hidden rounded-2xl bg-well">
                     {printer.photoUrl ? (
                       <img
                         src={printer.photoUrl}
@@ -191,15 +161,15 @@ export function PrinterList({
 
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-base font-bold text-zinc-900">
+                      <h3 className="truncate text-base font-semibold tracking-tight text-ink">
                         {printer.name}
                       </h3>
                       <span
-                        className={`rounded-full px-2 py-0.5 text-2xs font-semibold ${badge.className}`}
+                        className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-2xs font-semibold before:size-1.5 before:rounded-full ${badge.className}`}
                       >
                         {badge.label}
                       </span>
-                      <span className="rounded-full bg-zinc-100 px-2 py-0.5 font-mono text-2xs font-semibold text-zinc-700">
+                      <span className="rounded-full bg-well px-2 py-0.5 font-mono text-2xs font-semibold text-muted">
                         {printer.nozzleSizeMm}mm nozzle
                       </span>
                     </div>
@@ -221,7 +191,7 @@ export function PrinterList({
                         <a
                           key={spool.id}
                           href={routeHref('filaments', spool.id)}
-                          className="inline-flex min-h-8 items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-2.5 font-medium text-zinc-800 hover:bg-zinc-100"
+                          className="glass inline-flex min-h-8 items-center gap-1.5 rounded-full px-2.5 font-semibold text-ink hover:bg-white"
                         >
                           <span
                             className="size-3 rounded-full border border-black/15"
@@ -257,12 +227,12 @@ export function PrinterList({
                 </div>
 
                 {/* Printer actions */}
-                <div className="flex items-center justify-between gap-2 border-t border-zinc-100 pt-2.5 sm:border-t-0 sm:pt-0">
+                <div className="flex items-center justify-between gap-2 border-t border-line pt-2.5 sm:border-t-0 sm:pt-0">
                   <div className="flex items-center gap-1">
                     <button
                       type="button"
                       onClick={() => onEditPrinter(printer)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-600 hover:bg-zinc-100"
+                      className="grid size-10 place-items-center rounded-full text-muted hover:bg-well hover:text-ink"
                       aria-label={`Edit ${printer.name}`}
                     >
                       <Edit3 className="h-3.5 w-3.5" />
@@ -270,7 +240,7 @@ export function PrinterList({
                     <button
                       type="button"
                       onClick={() => onDeletePrinter(printer)}
-                      className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 text-zinc-500 hover:border-red-200 hover:bg-red-50 hover:text-red-600"
+                      className="grid size-10 place-items-center rounded-full text-muted hover:bg-down-soft hover:text-down"
                       aria-label={`Delete ${printer.name}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -280,7 +250,7 @@ export function PrinterList({
                   <button
                     type="button"
                     onClick={() => toggleExpanded(printer)}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-zinc-50 px-3 py-1.5 text-xs font-semibold text-zinc-800 hover:bg-zinc-100"
+                    className="btn min-h-9 px-3.5 text-xs"
                   >
                     Maintenance ({printer.tasks.length})
                     {expanded ? (
