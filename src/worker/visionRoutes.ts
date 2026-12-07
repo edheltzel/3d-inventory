@@ -111,12 +111,12 @@ async function validateProviderKey(
     response =
       provider === 'openai'
         ? await fetchFn('https://api.openai.com/v1/models', {
-            redirect: 'error',
+            redirect: 'manual',
             signal: AbortSignal.timeout(10_000),
             headers: { Authorization: `Bearer ${apiKey}` },
           })
         : await fetchFn('https://api.anthropic.com/v1/models?limit=1', {
-            redirect: 'error',
+            redirect: 'manual',
             signal: AbortSignal.timeout(10_000),
             headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
           });
@@ -182,7 +182,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
       apiKey,
       kek: context.kek,
     });
-    return c.json({ credential: summarizeCredential(saved, true) });
+    return c.json({ provider: saved.provider, keyHint: saved.keyHint });
   });
 
   app.delete('/api/me/vision-credential/:provider', async (c) => {
@@ -244,7 +244,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
     try {
       const response = await fetchFn(OPENROUTER_KEYS_URL, {
         method: 'POST',
-        redirect: 'error',
+        redirect: 'manual',
         signal: AbortSignal.timeout(10_000),
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ code, code_verifier: pending.verifier, code_challenge_method: 'S256' }),

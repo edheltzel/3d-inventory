@@ -127,7 +127,7 @@ describe('vision credentials', () => {
     expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [] });
     const saved = await f.save();
     expect(saved.status).toBe(200);
-    expect(await saved.json()).toMatchObject({ credential: { provider: 'openai', keyHint: '••••1234' } });
+    expect(await saved.json()).toEqual({ provider: 'openai', keyHint: '••••1234' });
     const settings = await f.request(PATH);
     expect(settings.headers.get('cache-control')).toBe('no-store');
     const responseText = await settings.text();

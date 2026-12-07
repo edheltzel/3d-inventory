@@ -314,7 +314,7 @@ async function callOpenAiCompatibleVision(
 
   const response = await fetchFn(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(30_000),
     headers: {
       'Content-Type': 'application/json',
@@ -377,7 +377,7 @@ async function callAnthropicVision(
 
   const response = await fetchFn('https://api.anthropic.com/v1/messages', {
     method: 'POST',
-    redirect: 'error',
+    redirect: 'manual',
     signal: AbortSignal.timeout(30_000),
     headers: {
       'Content-Type': 'application/json',

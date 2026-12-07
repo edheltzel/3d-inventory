@@ -38,17 +38,16 @@ export const api = {
     return requestJson('/api/me/vision-credential');
   },
 
-  async saveVisionCredential(input: {
+  saveVisionCredential(input: {
     provider: 'openai' | 'anthropic';
     apiKey: string;
     model?: string;
-  }): Promise<VisionCredentialSummary> {
-    const { credential } = await requestJson<{ credential: VisionCredentialSummary }>('/api/me/vision-credential', {
+  }): Promise<Pick<VisionCredentialSummary, 'provider' | 'keyHint'>> {
+    return requestJson('/api/me/vision-credential', {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(input),
     });
-    return credential;
   },
 
   async removeVisionCredential(provider: VisionCredentialProvider): Promise<void> {

@@ -2,6 +2,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react';
 import { ExternalLink, KeyRound, X } from 'lucide-react';
 import type { ConfigStatus, VisionCredentialProvider, VisionSettings, VisionSource } from '../../shared/types';
 import { api } from '../lib/api';
+import { IS_DEMO } from '../lib/demo-mode';
 import { Badge } from './ui/badge';
 import { Button, LinkButton } from './ui/button';
 import { Field, FieldLabel } from './ui/field';
@@ -9,7 +10,7 @@ import { Input } from './ui/input';
 import { NativeSelect, NativeSelectOption } from './ui/native-select';
 import { Sheet, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
 
-export const visionSettingsEnabled = import.meta.env.MODE !== 'demo';
+export const visionSettingsEnabled = !IS_DEMO;
 
 const sourceLabels: Record<VisionSource, string> = {
   user: 'Your own key',
