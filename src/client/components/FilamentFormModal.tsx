@@ -28,6 +28,7 @@ import {
 } from '../../shared/locations';
 import type { BarcodeMatch } from '../../shared/barcode';
 import { api } from '../lib/api';
+import { formatWeight, isLowStock, remainingFraction } from '../lib/format';
 import { LocationManager } from './LocationManager';
 
 const POPULAR_BRANDS = [
@@ -390,56 +391,6 @@ export function FilamentFormModal({
               </div>
             )}
 
-            {/* Photo preview + retake */}
-            <div className="flex items-center gap-3.5 rounded-2xl border border-zinc-200 bg-zinc-50 p-3">
-              {previewImageSrc ? (
-                <img
-                  src={previewImageSrc}
-                  alt="Captured filament spool"
-                  className="h-20 w-20 shrink-0 rounded-xl border border-zinc-200 object-cover"
-                />
-              ) : (
-                <div
-                  className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-zinc-200"
-                  style={{ backgroundColor: colorHex }}
-                >
-                  <div className="h-7 w-7 rounded-full border-4 border-white/80 bg-zinc-900/30" />
-                </div>
-              )}
-              <div className="min-w-0 flex-1">
-                <p className="text-xs font-semibold text-zinc-900">
-                  {previewImageSrc ? 'Spool photo attached' : 'No spool photo yet'}
-                </p>
-                <p className="mt-0.5 text-2xs text-zinc-500">
-                  {notice
-                    ? 'Swatch extracted from photo center.'
-                    : 'Attach or retake a photo to auto-fill color & label.'}
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    onClick={onRetakePhoto}
-                    className="btn min-h-9 gap-1.5 px-3 text-xs"
-                  >
-                    <Camera className="h-3.5 w-3.5" />
-                    {previewImageSrc ? 'Retake Photo' : 'Take / Upload Photo'}
-                  </button>
-                  {previewImageSrc && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setExistingPhotoUrl(null);
-                        setPendingPhotoDataUrl(null);
-                      }}
-                      className="rounded-lg px-2 py-1.5 text-xs font-medium text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800"
-                    >
-                      Remove
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-
             {/* Brand */}
             <div>
               <label
@@ -551,6 +502,56 @@ export function FilamentFormModal({
               </div>
             </div>
 
+            {/* Photo preview + retake */}
+            <div className="flex items-center gap-3.5 rounded-2xl border border-zinc-200 bg-zinc-50 p-3">
+              {previewImageSrc ? (
+                <img
+                  src={previewImageSrc}
+                  alt="Captured filament spool"
+                  className="h-20 w-20 shrink-0 rounded-xl border border-zinc-200 object-cover"
+                />
+              ) : (
+                <div
+                  className="flex h-20 w-20 shrink-0 items-center justify-center rounded-xl border border-zinc-200"
+                  style={{ backgroundColor: colorHex }}
+                >
+                  <div className="h-7 w-7 rounded-full border-4 border-white/80 bg-zinc-900/30" />
+                </div>
+              )}
+              <div className="min-w-0 flex-1">
+                <p className="text-xs font-semibold text-zinc-900">
+                  {previewImageSrc ? 'Spool photo attached' : 'No spool photo yet'}
+                </p>
+                <p className="mt-0.5 text-2xs text-zinc-500">
+                  {notice
+                    ? 'Swatch extracted from photo center.'
+                    : 'Attach or retake a photo to auto-fill color & label.'}
+                </p>
+                <div className="mt-2 flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    onClick={onRetakePhoto}
+                    className="btn min-h-9 gap-1.5 px-3 text-xs"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    {previewImageSrc ? 'Retake Photo' : 'Take / Upload Photo'}
+                  </button>
+                  {previewImageSrc && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExistingPhotoUrl(null);
+                        setPendingPhotoDataUrl(null);
+                      }}
+                      className="rounded-lg px-2 py-1.5 text-xs font-medium text-zinc-500 hover:bg-zinc-200/70 hover:text-zinc-800"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+
             {/* Weight */}
             <div className="rounded-2xl border border-zinc-200 bg-zinc-50/80 p-3.5">
               <div className="mb-2 flex items-center justify-between">
@@ -597,6 +598,18 @@ export function FilamentFormModal({
                     onChange={(e) => setRemainingWeightG(Math.max(0, Number(e.target.value)))}
                     className="field w-full px-3 py-2 text-sm"
                   />
+                  <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-200" aria-hidden="true">
+                    <div
+                      className={`h-full rounded-full ${isLowStock({ remainingWeightG, freshWeightG }) ? 'bg-amber-500' : 'bg-emerald-500'}`}
+                      style={{ width: `${Math.round(remainingFraction({ remainingWeightG, freshWeightG }) * 100)}%` }}
+                    />
+                  </div>
+                  <p className="mt-1 text-2xs tabular-nums text-zinc-600" aria-live="polite">
+                    {Math.round(remainingFraction({ remainingWeightG, freshWeightG }) * 100)}% of {formatWeight(freshWeightG)} left
+                    {editingFilament && remainingWeightG !== editingFilament.remainingWeightG
+                      ? ` · ${remainingWeightG < editingFilament.remainingWeightG ? '−' : '+'}${formatWeight(Math.abs(remainingWeightG - editingFilament.remainingWeightG))} since last save`
+                      : ''}
+                  </p>
                 </div>
               </div>
             </div>
