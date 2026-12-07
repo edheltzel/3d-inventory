@@ -342,18 +342,18 @@ export function FilamentFormModal({
 
   return (
     <dialog ref={dialog} aria-labelledby="spool-editor-title"
-      className="fixed inset-x-0 bottom-0 top-auto mx-auto max-h-[94dvh] w-full max-w-xl bg-transparent p-0 backdrop:bg-zinc-950/55 sm:inset-y-0 sm:my-auto sm:w-[calc(100%-2rem)]"
+      className="fixed inset-x-0 bottom-0 top-auto mx-auto max-h-[94dvh] w-full max-w-xl animate-rise bg-transparent p-0 backdrop:bg-ink/30 sm:inset-y-3 sm:right-3 sm:left-auto sm:m-0 sm:h-auto sm:max-h-none sm:w-[min(600px,calc(100vw-24px))] sm:max-w-none sm:animate-sheet-in"
       onCancel={(event) => { event.preventDefault(); if (!saving) onClose(); }}>
-      <div className="flex max-h-[94dvh] w-full max-w-xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl">
+      <div className="flex max-h-[94dvh] w-full flex-col overflow-hidden rounded-t-3xl bg-surface shadow-float sm:h-full sm:max-h-none sm:rounded-3xl">
         {/* Header */}
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div>
-            <h2 id="spool-editor-title" className="text-xl font-semibold tracking-tight text-zinc-900">
+            <h2 id="spool-editor-title" className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
               {editingFilament
-                ? 'Edit Filament Spool'
+                ? 'Edit spool'
                 : captureDraft
-                  ? 'Review Detected Spool'
-                  : 'Add Filament Spool'}
+                  ? 'Review detected spool'
+                  : 'Add a spool'}
             </h2>
             <p className="text-xs text-zinc-500">
               Check the spool label for brand, color, and material.
@@ -362,7 +362,7 @@ export function FilamentFormModal({
           <button
             type="button"
             onClick={onClose}
-            className="flex size-11 items-center justify-center rounded-lg text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
+            className="grid size-11 place-items-center rounded-full text-muted hover:bg-well hover:text-ink"
             aria-label="Close form"
           >
             <X className="h-5 w-5" />
@@ -419,7 +419,7 @@ export function FilamentFormModal({
                   <button
                     type="button"
                     onClick={onRetakePhoto}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+                    className="btn min-h-9 gap-1.5 px-3 text-xs"
                   >
                     <Camera className="h-3.5 w-3.5" />
                     {previewImageSrc ? 'Retake Photo' : 'Take / Upload Photo'}
@@ -455,7 +455,7 @@ export function FilamentFormModal({
                 value={brand}
                 onChange={(e) => setBrand(e.target.value)}
                 placeholder="e.g. Bambu Lab, Polymaker, Prusament..."
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                className="field w-full px-3.5 py-2.5 text-sm"
               />
               <div className="mt-2 flex flex-wrap gap-1.5">
                 {POPULAR_BRANDS.map((b) => (
@@ -491,7 +491,7 @@ export function FilamentFormModal({
                   value={colorName}
                   onChange={(e) => setColorName(e.target.value)}
                   placeholder="e.g. Matte Terracotta"
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                  className="field w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
@@ -522,7 +522,7 @@ export function FilamentFormModal({
                     onChange={(e) => setColorHex(e.target.value)}
                     onBlur={() => setColorHex(normalizeHexColor(colorHex, '#6B7280'))}
                     placeholder="#EA580C"
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2.5 font-mono text-sm text-zinc-900 uppercase outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                    className="field w-full px-3 py-2.5 font-mono text-sm uppercase"
                   />
                 </div>
               </div>
@@ -595,7 +595,7 @@ export function FilamentFormModal({
                     max={50000}
                     value={remainingWeightG}
                     onChange={(e) => setRemainingWeightG(Math.max(0, Number(e.target.value)))}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
+                    className="field w-full px-3 py-2 text-sm"
                   />
                 </div>
               </div>
@@ -664,7 +664,7 @@ export function FilamentFormModal({
                       setPrinterId(e.target.value);
                       setConfirmOccupiedPrinter(false);
                     }}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
+                    className="field w-full px-3.5 py-2.5 text-sm"
                   >
                     <option value="">Select a printer...</option>
                     {printers.map((p) => (
@@ -717,7 +717,7 @@ export function FilamentFormModal({
                     max={50000}
                     value={freshWeightG}
                     onChange={(e) => setFreshWeightG(Math.max(0, Number(e.target.value)))}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
+                    className="field w-full px-3 py-2 text-sm"
                   />
                 </div>
                 <div>
@@ -734,7 +734,7 @@ export function FilamentFormModal({
                     max={999}
                     value={quantity}
                     onChange={(e) => setQuantity(Math.max(1, Number(e.target.value)))}
-                    className="w-full rounded-xl border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 outline-none focus:border-accent"
+                    className="field w-full px-3 py-2 text-sm"
                   />
                 </div>
                 </div>
@@ -768,7 +768,7 @@ export function FilamentFormModal({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="e.g. Matte finish, dry 4h at 50°C, 210°C nozzle..."
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                className="field w-full px-3.5 py-2.5 text-sm"
               />
             </div>
               </div>
@@ -786,14 +786,14 @@ export function FilamentFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-zinc-300 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+              className="btn"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover disabled:opacity-60"
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
@@ -827,7 +827,7 @@ function LocationPicker({
       aria-label="Storage location"
       value={locationId}
       onChange={(e) => onChange(e.target.value)}
-      className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
+      className="field w-full px-3.5 py-2.5 text-sm"
     >
       <option value="">{defaultLocation ? 'Use the default location' : `Use default: ${DEFAULT_FILAMENT_LOCATION}`}</option>
       {pending && !options.some((node) => node.id === pending.id) && <option value={pending.id}>{pending.name}</option>}

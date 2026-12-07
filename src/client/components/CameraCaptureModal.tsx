@@ -275,14 +275,14 @@ export function CameraCaptureModal({
                 <button
                   type="button"
                   onClick={stopCameraStream}
-                  className="rounded-xl border border-zinc-300 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+                  className="btn"
                 >
                   Cancel Live View
                 </button>
                 <button
                   type="button"
                   onClick={handleCaptureFrame}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover active:scale-[0.99]"
+                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-accent px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover active:scale-[0.99]"
                 >
                   <Camera className="h-4 w-4" />
                   Capture Photo
@@ -355,7 +355,7 @@ export function CameraCaptureModal({
                   <button
                     type="button"
                     onClick={() => rearCameraInputRef.current?.click()}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-accent px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover active:scale-[0.99]"
+                    className="flex items-center justify-center gap-2 rounded-full bg-accent px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover active:scale-[0.99]"
                   >
                     <Camera className="h-4 w-4" />
                     Phone Camera
@@ -363,7 +363,7 @@ export function CameraCaptureModal({
                   <button
                     type="button"
                     onClick={() => uploadInputRef.current?.click()}
-                    className="flex items-center justify-center gap-2 rounded-xl border border-zinc-300 bg-white px-4 py-3 text-sm font-semibold text-zinc-800 hover:bg-zinc-50 active:scale-[0.99]"
+                    className="btn min-h-11 active:scale-[0.99]"
                   >
                     <Upload className="h-4 w-4" />
                     Upload Photo
@@ -373,7 +373,7 @@ export function CameraCaptureModal({
                 <button
                   type="button"
                   onClick={() => void startLiveCamera('environment')}
-                  className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border border-zinc-200 bg-white px-4 py-2.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+                  className="btn mt-2.5 w-full"
                 >
                   <Video className="h-3.5 w-3.5 text-zinc-500" />
                   Open Live Camera Viewfinder

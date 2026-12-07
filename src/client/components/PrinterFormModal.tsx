@@ -113,7 +113,7 @@ export function PrinterFormModal({
   };
 
   return (
-    <Sheet label={editingPrinter ? 'Edit 3D printer' : 'Add 3D printer'} className="flex max-w-lg flex-col overflow-hidden rounded-t-2xl sm:rounded-2xl" onClose={onClose}>
+    <Sheet label={editingPrinter ? 'Edit 3D printer' : 'Add 3D printer'} side className="flex max-w-lg flex-col overflow-hidden rounded-3xl" onClose={onClose}>
         <div className="flex items-center justify-between border-b border-zinc-200 px-5 py-4">
           <div>
             <h2 className="text-base font-semibold text-zinc-900">
@@ -159,7 +159,7 @@ export function PrinterFormModal({
                   <button
                     type="button"
                     onClick={onRequestPhotoCapture}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-300 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+                    className="btn min-h-9 gap-1.5 px-3 text-xs"
                   >
                     <Camera className="h-3.5 w-3.5" />
                     {previewSrc ? 'Replace Photo' : 'Take / Upload Photo'}
@@ -194,7 +194,7 @@ export function PrinterFormModal({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g. Bambu X1C — Workbench"
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent focus:ring-2 focus:ring-accent/20"
+                className="field w-full px-3.5 py-2.5 text-sm"
               />
             </div>
 
@@ -212,7 +212,7 @@ export function PrinterFormModal({
                   value={brand}
                   onChange={(e) => setBrand(e.target.value)}
                   placeholder="e.g. Bambu Lab, Prusa"
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
+                  className="field w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
               <div>
@@ -228,7 +228,7 @@ export function PrinterFormModal({
                   value={model}
                   onChange={(e) => setModel(e.target.value)}
                   placeholder="e.g. X1-Carbon, MK4S"
-                  className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
+                  className="field w-full px-3.5 py-2.5 text-sm"
                 />
               </div>
             </div>
@@ -264,7 +264,7 @@ export function PrinterFormModal({
                   max={2.0}
                   value={nozzleSizeMm}
                   onChange={(e) => setNozzleSizeMm(Number(e.target.value))}
-                  className="w-24 rounded-xl border border-zinc-300 bg-white px-3 py-1.5 text-sm text-zinc-900 outline-none focus:border-accent"
+                  className="field w-24 px-3 py-1.5 text-sm"
                 />
               </div>
             </div>
@@ -304,7 +304,7 @@ export function PrinterFormModal({
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Nozzle material, build plate, mods, enclosure..."
-                className="w-full rounded-xl border border-zinc-300 bg-white px-3.5 py-2.5 text-sm text-zinc-900 outline-none focus:border-accent"
+                className="field w-full px-3.5 py-2.5 text-sm"
               />
             </div>
 
@@ -319,14 +319,14 @@ export function PrinterFormModal({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-zinc-300 px-4 py-2.5 text-sm font-medium text-zinc-700 hover:bg-zinc-50"
+              className="btn"
             >
               Cancel
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover disabled:opacity-60"
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

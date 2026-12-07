@@ -154,15 +154,15 @@ export function BarcodeScanModal({ open, onClose, onMatch, onManual, onLabel }: 
             onChange={(e) => setCode(e.target.value)}
             aria-label="Barcode or label code"
             placeholder="UPC, EAN, or label link"
-            className="flex-1 rounded-xl border border-zinc-300 px-3 py-2.5 text-sm"
+            className="field flex-1 px-3 py-2.5 text-sm"
           />
-          <button type="submit" disabled={looking || !code.trim()} className="rounded-xl bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+          <button type="submit" disabled={looking || !code.trim()} className="rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
             {looking ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Look up'}
           </button>
         </form>
         <label className="mt-2 flex flex-wrap items-center justify-between gap-x-3 text-xs text-zinc-600">
           Database refresh
-          <select className="min-h-10 rounded-lg border border-zinc-300 bg-white px-2 capitalize" value={cadence}
+          <select className="field px-3 capitalize" value={cadence}
             onChange={(event) => {
               const selected = OFD_REFRESH_INTERVALS.find((interval) => interval === event.target.value);
               if (!selected) return;

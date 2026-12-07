@@ -100,7 +100,7 @@ export function SpoolQrModal({ filament, onClose }: SpoolQrModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="rounded-xl border border-zinc-300 px-4 py-2.5 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
+              className="btn"
             >
               Done
             </button>
