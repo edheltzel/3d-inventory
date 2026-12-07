@@ -18,7 +18,7 @@ import { routeHref } from '../lib/route';
 
 const STATUS_BADGE: Record<PrinterStatus, { label: string; className: string }> = {
   active: { label: 'Active', className: 'bg-up-soft text-up before:bg-up' },
-  idle: { label: 'Idle', className: 'bg-well text-muted before:bg-faint' },
+  idle: { label: 'Idle', className: 'bg-well text-muted-foreground before:bg-faint' },
   maintenance: { label: 'Maintenance', className: 'bg-warn-soft text-warn before:bg-warn' },
   offline: { label: 'Offline', className: 'bg-down-soft text-down before:bg-down' },
 };
@@ -169,7 +169,7 @@ export function PrinterList({
                       >
                         {badge.label}
                       </span>
-                      <span className="rounded-full bg-well px-2 py-0.5 font-mono text-2xs font-semibold text-muted">
+                      <span className="rounded-full bg-well px-2 py-0.5 font-mono text-2xs font-semibold text-muted-foreground">
                         {printer.nozzleSizeMm}mm nozzle
                       </span>
                     </div>
@@ -232,7 +232,7 @@ export function PrinterList({
                     <button
                       type="button"
                       onClick={() => onEditPrinter(printer)}
-                      className="grid size-10 place-items-center rounded-full text-muted hover:bg-well hover:text-ink"
+                      className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-well hover:text-ink"
                       aria-label={`Edit ${printer.name}`}
                     >
                       <Edit3 className="h-3.5 w-3.5" />
@@ -240,7 +240,7 @@ export function PrinterList({
                     <button
                       type="button"
                       onClick={() => onDeletePrinter(printer)}
-                      className="grid size-10 place-items-center rounded-full text-muted hover:bg-down-soft hover:text-down"
+                      className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-down-soft hover:text-down"
                       aria-label={`Delete ${printer.name}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />

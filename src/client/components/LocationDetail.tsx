@@ -39,21 +39,21 @@ export function LocationDetail({ locationId, locations, spools, onAddHere }: Loc
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id="location-title" className="flex items-center gap-2 text-lg font-semibold">
-              <MapPin size={18} aria-hidden="true" className="shrink-0 text-accent" /> <span className="wrap-anywhere">{node.path}</span>
+              <MapPin size={18} aria-hidden="true" className="shrink-0 text-primary" /> <span className="wrap-anywhere">{node.path}</span>
             </h2>
-            <p className="mt-1 text-sm text-muted">{count} {count === 1 ? 'spool' : 'spools'}{node.children.length ? ', including sublocations' : ''}</p>
+            <p className="mt-1 text-sm text-muted-foreground">{count} {count === 1 ? 'spool' : 'spools'}{node.children.length ? ', including sublocations' : ''}</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button type="button" onClick={() => setShowQr(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-3 text-sm font-semibold hover:bg-zinc-50">
               <QrCode size={16} aria-hidden="true" /> Label
             </button>
-            <button type="button" onClick={() => onAddHere(node.id)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-accent px-4 text-sm font-semibold text-white hover:bg-accent-hover">
+            <button type="button" onClick={() => onAddHere(node.id)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover">
               <Plus size={16} aria-hidden="true" /> Add spool here
             </button>
           </div>
         </div>
         {here.length === 0 ? (
-          <p className="mt-4 border-t border-zinc-100 pt-4 text-sm text-muted">Nothing is stored here yet.</p>
+          <p className="mt-4 border-t border-zinc-100 pt-4 text-sm text-muted-foreground">Nothing is stored here yet.</p>
         ) : (
           <ul className="mt-4 divide-y divide-zinc-100 border-t border-zinc-100">
             {here.map((spool) => (
@@ -62,7 +62,7 @@ export function LocationDetail({ locationId, locations, spools, onAddHere }: Loc
                   <span className="size-8 shrink-0 rounded-full border border-black/15" style={{ backgroundColor: spool.colorHex }} aria-hidden="true" />
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-sm font-semibold">{spool.brand} {spool.colorName}</span>
-                    <span className="block truncate text-xs text-muted">{spool.material}{spool.locationId !== node.id ? ` · ${spool.location}` : ''}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{spool.material}{spool.locationId !== node.id ? ` · ${spool.location}` : ''}</span>
                   </span>
                   <span className={`text-sm tabular-nums ${isLowStock(spool) ? 'font-semibold text-amber-800' : 'text-zinc-700'}`}>
                     {formatWeight(spool.remainingWeightG)}{spool.quantity > 1 ? ` × ${spool.quantity}` : ''}

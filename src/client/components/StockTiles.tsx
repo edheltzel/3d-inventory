@@ -29,7 +29,7 @@ const pillTone: Record<Tone, string> = {
   up: 'bg-up-soft text-up',
   warn: 'bg-warn-soft text-warn',
   down: 'bg-down-soft text-down',
-  plain: 'bg-well text-muted',
+  plain: 'bg-well text-muted-foreground',
 };
 
 interface TileProps {
@@ -55,7 +55,7 @@ export function Tile({ variant, label, figure, pill, action, chart, delay }: Til
     <article className={`flex min-w-0 flex-col rounded-2xl p-3.5 animate-land sm:min-h-[168px] sm:p-5 ${surface[variant]}`} style={{ animationDelay: `${delay}ms` }}>
       <div className="relative flex flex-1 items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className={`flex items-center gap-1.5 text-label font-semibold ${dark ? 'text-on-ink-muted' : 'text-muted'}`}>
+          <h3 className={`flex items-center gap-1.5 text-label font-semibold ${dark ? 'text-on-ink-muted' : 'text-muted-foreground'}`}>
             <span className={`size-1.5 rounded-full ${dark ? 'bg-emerald-400' : 'bg-ink/40'}`} aria-hidden="true" />{label}
           </h3>
           <p className="mt-2 text-[22px] leading-tight font-semibold tracking-tight tabular-nums sm:text-figure">{figure}</p>

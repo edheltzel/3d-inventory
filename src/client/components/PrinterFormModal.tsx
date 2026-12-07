@@ -280,7 +280,7 @@ export function PrinterFormModal({
                     onClick={() => setStatus(st)}
                     className={`rounded-xl border px-3 py-2 text-left text-xs font-semibold transition-colors ${
                       status === st
-                        ? 'border-accent bg-accent-soft/60 text-accent-strong'
+                        ? 'border-primary bg-secondary/60 text-primary'
                         : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50'
                     }`}
                   >
@@ -326,7 +326,7 @@ export function PrinterFormModal({
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center gap-2 rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-accent-hover disabled:opacity-60"
+              className="inline-flex items-center gap-2 rounded-full bg-primary px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover disabled:opacity-60"
             >
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" />

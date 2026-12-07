@@ -156,7 +156,7 @@ export function BarcodeScanModal({ open, onClose, onMatch, onManual, onLabel }: 
             placeholder="UPC, EAN, or label link"
             className="field flex-1 px-3 py-2.5 text-sm"
           />
-          <button type="submit" disabled={looking || !code.trim()} className="rounded-full bg-accent px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+          <button type="submit" disabled={looking || !code.trim()} className="rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
             {looking ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Look up'}
           </button>
         </form>
@@ -183,7 +183,7 @@ export function BarcodeScanModal({ open, onClose, onMatch, onManual, onLabel }: 
                 <button
                   type="button"
                   onClick={() => onMatch(match)}
-                  className="w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-left hover:border-accent/60"
+                  className="w-full rounded-xl border border-zinc-200 px-3 py-2.5 text-left hover:border-primary/60"
                 >
                   <span className="block text-sm font-semibold text-zinc-900">{match.brand}</span>
                   <span className="block text-xs text-zinc-500">

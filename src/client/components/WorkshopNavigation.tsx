@@ -46,7 +46,7 @@ function SectionTabs({ section, spoolCount, overdueCount, onNavigate, className 
     const count = id === 'filaments' ? spoolCount : id === 'printers' ? overdueCount : 0;
     if (!count) return null;
     const active = section === id;
-    const tone = id === 'printers' ? (active ? 'bg-down-soft text-down' : 'bg-down text-white') : active ? 'bg-white/18 text-subtle' : 'bg-well text-muted';
+    const tone = id === 'printers' ? (active ? 'bg-down-soft text-down' : 'bg-down text-white') : active ? 'bg-white/18 text-subtle' : 'bg-well text-muted-foreground';
     return <span className={`min-w-5 rounded-full px-1.5 text-center text-2xs font-semibold leading-5 tabular-nums ${tone}`} aria-label={id === 'printers' ? `${count} overdue` : `${count} spools`}>{count}</span>;
   };
 
@@ -56,7 +56,7 @@ function SectionTabs({ section, spoolCount, overdueCount, onNavigate, className 
         {pill && <span aria-hidden="true" className="absolute top-1 bottom-1 left-0 rounded-full bg-ink shadow-pill-ink transition-[transform,width] duration-500 ease-expo" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {sections.map(({ id, label, icon: Icon }) => (
           <a key={id} href={routeHref(id)} aria-current={section === id ? 'page' : undefined} onClick={() => onNavigate(id)}
-            className={`relative z-10 flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm font-semibold sm:gap-2 sm:px-4 transition-colors duration-300 ${section === id ? 'text-subtle' : 'text-muted hover:text-ink'}`}>
+            className={`relative z-10 flex min-h-10 min-w-0 flex-1 items-center justify-center gap-1.5 rounded-full px-2.5 text-sm font-semibold sm:gap-2 sm:px-4 transition-colors duration-300 ${section === id ? 'text-subtle' : 'text-muted-foreground hover:text-ink'}`}>
             <Icon size={16} className="shrink-0 max-[400px]:hidden" aria-hidden="true" />{label}{badge(id)}
           </a>
         ))}
