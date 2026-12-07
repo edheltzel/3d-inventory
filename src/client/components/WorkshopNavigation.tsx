@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { routeHref } from '../lib/route';
-import { Barcode, Camera, Disc3, FileSpreadsheet, MapPin, PenLine, Plus, Printer, ScanLine } from 'lucide-react';
+import { Button } from './ui/button';
+import { Barcode, Camera, Disc3, FileSpreadsheet, MapPin, PenLine, Plus, Printer, ScanLine, Settings2 } from 'lucide-react';
 
 export type WorkshopSection = 'filaments' | 'locations' | 'printers';
 
@@ -19,6 +20,7 @@ interface WorkshopNavigationProps {
   onPhoto: () => void;
   onBarcode: () => void;
   onImport: () => void;
+  onVisionSettings?: () => void;
 }
 
 const dockButton = 'group relative grid size-11 place-items-center rounded-full text-subtle transition-colors duration-200 hover:bg-white/12 focus-visible:outline-subtle';
@@ -65,7 +67,7 @@ function SectionTabs({ section, spoolCount, overdueCount, onNavigate, className 
   );
 }
 
-export function WorkshopNavigation({ section, spoolCount, overdueCount, onNavigate, onManual, onPhoto, onBarcode, onImport }: WorkshopNavigationProps) {
+export function WorkshopNavigation({ section, spoolCount, overdueCount, onNavigate, onManual, onPhoto, onBarcode, onImport, onVisionSettings }: WorkshopNavigationProps) {
   const intake = useRef<HTMLDetailsElement>(null);
   const actions = [
     { label: 'Enter details manually', icon: PenLine, run: onManual },
@@ -87,7 +89,9 @@ export function WorkshopNavigation({ section, spoolCount, overdueCount, onNaviga
             </span>
           </a>
           <SectionTabs {...tabs} className="hidden md:block" />
-          <span className="hidden w-[188px] lg:block" aria-hidden="true" />
+          <div className="flex justify-end lg:w-[188px]">
+            {onVisionSettings && <Button variant="ghost" size="icon" aria-label="AI vision settings" onPress={onVisionSettings}><Settings2 aria-hidden="true" /></Button>}
+          </div>
         </div>
         <SectionTabs {...tabs} className="px-4 pb-3 md:hidden" />
       </header>

@@ -11,6 +11,9 @@ import type {
   PrinterInput,
   PrinterWithDetails,
   VisionAnalysisResult,
+  VisionCredentialProvider,
+  VisionCredentialSummary,
+  VisionSettings,
 } from '../../shared/types';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
@@ -28,7 +31,32 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   getConfigStatus(): Promise<ConfigStatus> {
-    return requestJson<ConfigStatus>('/api/config/status');
+    return requestJson<ConfigStatus>('/api/config');
+  },
+
+  getVisionSettings(): Promise<VisionSettings> {
+    return requestJson('/api/me/vision-credential');
+  },
+
+  async saveVisionCredential(input: {
+    provider: 'openai' | 'anthropic';
+    apiKey: string;
+    model?: string;
+  }): Promise<VisionCredentialSummary> {
+    const { credential } = await requestJson<{ credential: VisionCredentialSummary }>('/api/me/vision-credential', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+    return credential;
+  },
+
+  async removeVisionCredential(provider: VisionCredentialProvider): Promise<void> {
+    await requestJson(`/api/me/vision-credential/${provider}`, { method: 'DELETE' });
+  },
+
+  openRouterConnectUrl(): string {
+    return '/api/me/vision-credential/openrouter/start';
   },
 
   seedSampleWorkshop(): Promise<{

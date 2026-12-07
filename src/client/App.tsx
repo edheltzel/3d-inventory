@@ -23,6 +23,7 @@ import { PrinterList } from './components/PrinterList';
 import { SpoolQrModal } from './components/SpoolQrModal';
 
 import { WorkshopNavigation } from './components/WorkshopNavigation';
+import { VisionSettingsSheet, visionSettingsEnabled } from './components/VisionSettingsSheet';
 import { toast } from 'sonner';
 import { Toaster } from './components/ui/sonner';
 import { useConfirm } from './components/ui/useConfirm';
@@ -40,8 +41,18 @@ export function App() {
   const [configStatus, setConfigStatus] = useState<ConfigStatus>({
     visionConfigured: false,
     visionProvider: 'fallback',
+    visionSource: 'fallback',
   });
+  const [visionOutcome, setVisionOutcome] = useState(() => visionSettingsEnabled ? new URLSearchParams(window.location.search).get('vision') : null);
+  const [visionOpen, setVisionOpen] = useState(Boolean(visionOutcome));
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!visionOutcome) return;
+    const url = new URL(window.location.href);
+    url.searchParams.delete('vision');
+    window.history.replaceState(window.history.state, '', url);
+  }, [visionOutcome]);
   const [seedingSample, setSeedingSample] = useState(false);
 
   // Camera modal state
@@ -220,7 +231,8 @@ export function App() {
       <WorkshopNavigation section={activeTab} spoolCount={filaments.reduce((sum, spool) => sum + spool.quantity, 0)} overdueCount={printers.reduce((sum, printer) => sum + printer.overdueCount, 0)} onNavigate={() => {
         window.scrollTo(0, 0);
       }} onManual={openManualSpool} onPhoto={() => setCameraMode('filament')}
-        onBarcode={() => setBarcodeOpen(true)} onImport={() => setImportOpen(true)} />
+        onBarcode={() => setBarcodeOpen(true)} onImport={() => setImportOpen(true)}
+        onVisionSettings={visionSettingsEnabled ? () => setVisionOpen(true) : undefined} />
       <div>
         <main className="mx-auto max-w-[1320px] px-4 pt-5 pb-[120px] sm:px-6 lg:pt-8 lg:pr-8 lg:pb-16 lg:pl-28">
           <div className="mb-6 space-y-1.5 animate-land lg:mb-8">
@@ -393,6 +405,8 @@ export function App() {
         }}
       />
 
+      {visionSettingsEnabled && visionOpen && <VisionSettingsSheet redirectOutcome={visionOutcome}
+        onConfigChange={setConfigStatus} onClose={() => { setVisionOpen(false); setVisionOutcome(null); }} />}
       <Toaster />
       {confirmDialog}
     </div>

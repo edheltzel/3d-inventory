@@ -8,6 +8,11 @@
 # browser-side dominant swatch color extraction + fast manual entry.
 
 VISION_PROVIDER=auto
+ACCESS_DEV_USER=dev@layerhouse.test
+
+# To store personal keys in the local database, generate a separate dev secret:
+# openssl rand -base64 32
+# CREDENTIALS_KEK=
 
 # Option A: OpenAI or OpenAI-compatible vision endpoint
 # OPENAI_API_KEY=sk-...

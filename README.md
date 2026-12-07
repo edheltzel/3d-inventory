@@ -136,7 +136,7 @@ npm run db:migrate:local
 npm run dev
 ```
 
-Open `http://localhost:5173`. Optional: copy `.dev.vars.example` to `.dev.vars` to test AI vision locally (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). Without a key, the app uses local dominant-color extraction fallback.
+Open `http://localhost:5173`. Copy `.dev.vars.example` to `.dev.vars` to use the fixed local user. To test personal AI keys, generate a local `CREDENTIALS_KEK` with `openssl rand -base64 32` and add it to `.dev.vars`. Without a vision key, the app uses local dominant-color extraction.
 
 ## Install on your phone
 
@@ -170,7 +170,7 @@ The maintainer's own instance runs on Workers and is private behind Cloudflare A
    npx cf kv namespaces create --title 3d-inventory-cache
    ```
 
-3. **Update `cloudflare.config.ts`**: put the D1 `uuid` into `DB.id` and the KV `id` into `CACHE.id`, and the D1 id into the `db:migrate:*` scripts in `package.json`. The CACHE namespace holds the shared Open Filament Database GTIN index for up to 90 days. Run `npm run cf-typegen` after changing bindings.
+3. **Update `cloudflare.config.ts`**: put the D1 `uuid` into `DB.id` and the KV `id` into `CACHE.id`, and the D1 id into the `db:migrate:*` scripts in `package.json`. The CACHE namespace holds the shared Open Filament Database GTIN index and short-lived OpenRouter login state. Set `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` (the Application Audience tag, not the application ID), and `ACCESS_ALLOWED_EMAIL` to match your Cloudflare Access application and policy. Never set `ACCESS_DEV_USER` in production. Run `npm run cf-typegen` after changing bindings.
 
 4. **Apply D1 migrations to remote**:
 
@@ -186,9 +186,13 @@ The maintainer's own instance runs on Workers and is private behind Cloudflare A
    # npx cf workers secrets update ANTHROPIC_API_KEY
    ```
 
-   Optional vars/secrets: `VISION_PROVIDER` (`auto` | `openai` | `anthropic`), `OPENAI_BASE_URL`, `VISION_MODEL` (default `gpt-4o-mini`), `ANTHROPIC_VISION_MODEL` (default `claude-3-5-sonnet-latest`).
+   Optional vars/secrets: `VISION_PROVIDER` (`auto` | `openai` | `anthropic`), `OPENAI_BASE_URL`, `VISION_MODEL` (default `gpt-4o-mini`), `ANTHROPIC_VISION_MODEL` (default `claude-haiku-4-5`).
 
-6. **Build and deploy**:
+6. **Enable personal keys (optional)**: generate a separate 32-byte key with `openssl rand -base64 32`, save it in your secret manager, then enter it when prompted by `npx cf workers secrets update CREDENTIALS_KEK`. Never reuse the local key. Losing this secret requires users to add their keys again.
+
+   In **AI vision settings**, connect OpenRouter or add an OpenAI or Anthropic API key. The newest saved key takes priority. Without a personal key, the app uses the server key or color only. If a personal key fails, the app uses color only without retrying on the server key. OpenRouter uses your own credits. Check the spending cap when connecting. Removing the key from Layerhouse does not revoke it on OpenRouter.
+
+7. **Build and deploy**:
 
    ```bash
    npm run deploy
