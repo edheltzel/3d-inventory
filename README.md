@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="docs/social-card.png" alt="Layerhouse, a self-hosted 3D printing filament inventory and spool tracker" width="100%" />
+</p>
+
 # Layerhouse
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-121212)](LICENSE)
@@ -7,10 +11,6 @@
 [![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8?logo=pwa&logoColor=white)](#install-on-your-phone)
 
 **Know every spool on the shelf.** Layerhouse is a self-hosted 3D printing filament inventory: a spool manager and filament tracker that shows what you have, how much is left, where it lives, and which printer it is loaded in. It is a mobile-first PWA, so it installs on your phone and works right at the shelf.
-
-<p align="center">
-  <img src="docs/social-card.png" alt="Layerhouse, a self-hosted 3D printing filament inventory and spool tracker" width="820" />
-</p>
 
 Scan a spool, snap a photo or import a spreadsheet. The app fills in brand, color and material, tracks remaining weight, nudges you when a spool's location is a month old, and keeps printer maintenance on schedule. It runs on one Cloudflare Worker and installs on your phone as an app.
 
