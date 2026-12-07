@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { X } from 'lucide-react';
 import QRCode from 'qrcode';
 import type { LocationNode } from '../../shared/locations';
-import { Sheet } from './ui/Sheet';
+import { Sheet } from './ui/sheet';
+import { Button } from './ui/button';
 
 interface LocationQrModalProps {
   node: LocationNode | null;
@@ -38,9 +39,9 @@ export function LocationQrModal({ node, onClose }: LocationQrModalProps) {
             <h2 className="text-base font-semibold text-zinc-900">Location QR</h2>
             <p className="text-xs text-zinc-500">{node.path}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100">
+          <Button onPress={onClose} aria-label="Close" variant="ghost" size="icon-sm">
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
         {dataUrl ? (
           <a href={buildLocationQrPayload(node)} aria-label={`Add a spool at ${node.path}`} className="mx-auto block w-full max-w-64">

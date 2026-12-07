@@ -26,6 +26,9 @@ import {
 import { formatWeight, isLightHex, isLowStock, remainingFraction } from '../lib/format';
 import { StockTiles } from './StockTiles';
 import { Segmented } from './ui/Segmented';
+import { Input } from './ui/input';
+import { NativeSelect, NativeSelectOption } from './ui/native-select';
+import { Button } from './ui/button';
 
 const SORTS = {
   recent: 'Recently added',
@@ -159,22 +162,20 @@ export function FilamentList({
           Grab a spool and check its label for the brand, color and material (such as PLA). Have a spreadsheet? Use the import button in the dock.
           </p>
         <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
-          <button
-            type="button"
-            onClick={onScanNew}
-            className="btn"
-          >
+          <Button
+            onPress={onScanNew}
+            variant="outline"
+        >
             <Camera className="h-4 w-4" />
             Use a photo
-          </button>
-          <button
-            type="button"
-            onClick={onAddManual}
-            className="btn btn-ink"
-          >
+          </Button>
+          <Button
+            onPress={onAddManual}
+            
+        >
             <Plus className="h-4 w-4" />
             Enter spool details
-          </button>
+          </Button>
         </div>
         {onSeedSample && (
           <button
@@ -205,57 +206,57 @@ export function FilamentList({
         <div className="flex flex-col gap-2.5 xl:flex-row xl:items-center">
           <div className="relative flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-400" />
-            <input
+            <Input
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               aria-label="Search spools"
                 placeholder="Search spools…"
-              className="field w-full rounded-full pr-3.5 pl-10 text-sm placeholder:text-faint"
+              className="w-full rounded-full pr-3.5 pl-10 text-sm placeholder:text-faint"
             />
           </div>
 
           <div className="flex items-center gap-2">
-              <select
+              <NativeSelect
               aria-label="Filter by brand"
               value={brandFilter}
               onChange={(e) => setBrandFilter(e.target.value)}
-              className="field min-w-0 flex-1 rounded-full px-3 text-[13px] font-semibold sm:w-36 sm:flex-none"
+              className="min-w-0 flex-1 sm:w-36 sm:flex-none" selectClassName="rounded-full px-3 text-[13px] font-semibold"
             >
-              <option value="all">All brands</option>
+              <NativeSelectOption value="all">All brands</NativeSelectOption>
               {brands.map((b) => (
-                <option key={b} value={b}>
+                <NativeSelectOption key={b} value={b}>
                   {b}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
 
-            <select
+            <NativeSelect
               aria-label="Filter by color family"
               value={colorFamilyFilter}
               onChange={(e) => setColorFamilyFilter(e.target.value)}
-              className="field min-w-0 flex-1 rounded-full px-3 text-[13px] font-semibold sm:w-40 sm:flex-none"
+              className="min-w-0 flex-1 sm:w-40 sm:flex-none" selectClassName="rounded-full px-3 text-[13px] font-semibold"
             >
-              <option value="all">All colors</option>
+              <NativeSelectOption value="all">All colors</NativeSelectOption>
               {COLOR_FAMILIES.map((family: ColorFamily) => (
-                <option key={family} value={family}>
+                <NativeSelectOption key={family} value={family}>
                   {COLOR_FAMILY_LABELS[family]}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
 
-            <select
+            <NativeSelect
               aria-label="Sort spools"
               value={sortKey}
               onChange={(e) => setSortKey(e.target.value as SortKey)}
-              className="field min-w-0 flex-1 rounded-full px-3 text-[13px] font-semibold sm:w-40 sm:flex-none"
+              className="min-w-0 flex-1 sm:w-40 sm:flex-none" selectClassName="rounded-full px-3 text-[13px] font-semibold"
             >
               {Object.entries(SORTS).map(([key, label]) => (
-                <option key={key} value={key}>
+                <NativeSelectOption key={key} value={key}>
                   {label}
-                </option>
+                </NativeSelectOption>
               ))}
-            </select>
+            </NativeSelect>
 
             <Segmented label="Layout" className="hidden shrink-0 sm:block" value={viewMode} onChange={setViewMode} options={[
               { value: 'list', name: 'List view', label: <List className="h-4 w-4" aria-hidden="true" /> },
@@ -273,14 +274,13 @@ export function FilamentList({
             })),
           ]} />
           {hasActiveFilters && (
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="btn min-h-9 shrink-0 px-3 text-[13px]"
-            >
+            <Button
+              onPress={resetFilters}
+              variant="outline" size="sm" className="shrink-0"
+          >
               <X className="h-3 w-3" />
               Reset
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -469,44 +469,38 @@ export function FilamentList({
                   }`}
                 >
                   <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => onQuickAdjustWeight(filament, -50)}
-                      disabled={filament.remainingWeightG <= 0}
-                      className="btn min-h-9 gap-1 px-3 text-xs"
-                      title="Log 50g used"
+                    <Button
+                      onPress={() => onQuickAdjustWeight(filament, -50)}
+                      isDisabled={filament.remainingWeightG <= 0}
+                      variant="outline" size="sm"
+                      aria-label="Log 50g used"
                     >
                       <Minus className="h-3 w-3" />
                       50g
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onShowQr(filament)}
-                      className="btn min-h-9 gap-1 px-3 text-xs"
-                      title="View spool QR label"
-                    >
+                    </Button>
+                    <Button
+                      onPress={() => onShowQr(filament)}
+                      variant="outline" size="sm"
+                      aria-label="View spool QR label"
+                  >
                       <QrCode className="h-3 w-3" />
                       QR
-                    </button>
+                    </Button>
                   </div>
 
                   <div className="flex items-center gap-1">
-                    <button
-                      type="button"
-                      onClick={() => onEdit(filament)}
-                      className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-well hover:text-ink"
-                      aria-label={`Edit ${filament.brand} ${filament.colorName}`}
-                    >
+                    <Button
+                      onPress={() => onEdit(filament)}
+                      variant="ghost" size="icon"
+                      aria-label={`Edit ${filament.brand} ${filament.colorName}`}>
                       <Edit3 className="h-3.5 w-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(filament)}
-                      className="grid size-10 place-items-center rounded-full text-muted-foreground hover:bg-down-soft hover:text-down"
-                      aria-label={`Delete ${filament.brand} ${filament.colorName}`}
-                    >
+                    </Button>
+                    <Button
+                      onPress={() => onDelete(filament)}
+                      variant="ghost" size="icon" className="hover:bg-down-soft hover:text-down"
+                      aria-label={`Delete ${filament.brand} ${filament.colorName}`}>
                       <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                    </Button>
                   </div>
                 </div>
               </article>

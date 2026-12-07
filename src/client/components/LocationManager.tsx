@@ -6,6 +6,7 @@ import { api } from '../lib/api';
 import { routeHref } from '../lib/route';
 import { LocationQrModal } from './LocationQrModal';
 import { useConfirm } from './ui/useConfirm';
+import { Button } from './ui/button';
 
 interface LocationManagerProps {
   locations: StorageLocation[];
@@ -126,9 +127,9 @@ export function LocationManager({ locations, onChanged, onToast, onSelect, spool
           {notice && <p role="status" className="text-sm text-zinc-700">{notice}</p>}
           {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
           <div className="flex flex-wrap gap-2">
-            <button type="button" disabled={busy || !name.trim()} onClick={() => void save()} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-zinc-900 px-3 text-sm font-semibold text-white hover:bg-zinc-700 disabled:opacity-50">
+            <Button isDisabled={busy || !name.trim()} onPress={() => void save()} size="lg">
               {renaming ? <Pencil size={16} /> : <Plus size={16} />}{renaming ? 'Save name' : onSelect ? 'Add and select' : 'Add location'}
-            </button>
+            </Button>
             {renaming && <button type="button" disabled={busy} className="min-h-11 px-2 text-sm font-medium" onClick={() => { setRenaming(null); setName(''); setError(''); }}>Cancel rename</button>}
           </div>
         </div>

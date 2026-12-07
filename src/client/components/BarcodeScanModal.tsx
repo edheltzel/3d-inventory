@@ -3,7 +3,10 @@ import { Barcode, Loader2, X } from 'lucide-react';
 import { OFD_REFRESH_INTERVALS, type BarcodeMatch, type OfdRefreshInterval } from '../../shared/barcode';
 import { api } from '../lib/api';
 import { parseScan, type ScanResult } from '../lib/scan';
-import { Sheet } from './ui/Sheet';
+import { Sheet } from './ui/sheet';
+import { Input } from './ui/input';
+import { NativeSelect, NativeSelectOption } from './ui/native-select';
+import { Button } from './ui/button';
 
 const CADENCE_KEY = 'inventory:ofd-refresh-interval';
 
@@ -130,9 +133,9 @@ export function BarcodeScanModal({ open, onClose, onMatch, onManual, onLabel }: 
           <h2 className="inline-flex items-center gap-2 text-base font-semibold text-zinc-900">
             <Barcode className="h-4 w-4" /> Scan a barcode or label
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-zinc-500 hover:bg-zinc-100">
+          <Button onPress={onClose} aria-label="Close" variant="ghost" size="icon-sm">
             <X className="h-4 w-4" />
-          </button>
+          </Button>
         </div>
         <video ref={videoRef} muted playsInline className={`mb-3 aspect-video w-full rounded-xl bg-zinc-900 object-cover ${cameraOn ? '' : 'hidden'}`} />
         {!cameraOn && (
@@ -149,28 +152,28 @@ export function BarcodeScanModal({ open, onClose, onMatch, onManual, onLabel }: 
           }}
           className="flex gap-2"
         >
-          <input
+          <Input
             value={code}
             onChange={(e) => setCode(e.target.value)}
             aria-label="Barcode or label code"
             placeholder="UPC, EAN, or label link"
-            className="field flex-1 px-3 py-2.5 text-sm"
+            className="flex-1 px-3 py-2.5 text-sm"
           />
-          <button type="submit" disabled={looking || !code.trim()} className="rounded-full bg-primary px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-50">
+          <Button type="submit" isDisabled={looking || !code.trim()}>
             {looking ? <Loader2 className="h-4 w-4 animate-spin" /> : 'Look up'}
-          </button>
+          </Button>
         </form>
         <label className="mt-2 flex flex-wrap items-center justify-between gap-x-3 text-xs text-zinc-600">
           Database refresh
-          <select className="field px-3 capitalize" value={cadence}
+          <NativeSelect selectClassName="px-3 capitalize" value={cadence}
             onChange={(event) => {
               const selected = OFD_REFRESH_INTERVALS.find((interval) => interval === event.target.value);
               if (!selected) return;
               setCadence(selected);
               try { window.localStorage.setItem(CADENCE_KEY, selected); } catch { return; }
             }}>
-            {OFD_REFRESH_INTERVALS.map((interval) => <option key={interval} value={interval}>{interval}</option>)}
-          </select>
+            {OFD_REFRESH_INTERVALS.map((interval) => <NativeSelectOption key={interval} value={interval}>{interval}</NativeSelectOption>)}
+          </NativeSelect>
         </label>
         {error && <p className="mt-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">{error}</p>}
         <button type="button" onClick={onManual} className="mt-2 min-h-10 text-sm font-semibold text-zinc-700 underline">

@@ -15,7 +15,8 @@ import {
   processPhotoFromCanvas,
   type ProcessedPhoto,
 } from '../lib/colorExtractor';
-import { Sheet } from './ui/Sheet';
+import { Sheet } from './ui/sheet';
+import { Button } from './ui/button';
 
 export interface CapturedFilamentPayload {
   photo: ProcessedPhoto;
@@ -223,14 +224,12 @@ export function CameraCaptureModal({
                 : 'Snap your 3D printer or upload a photo from your device'}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="flex h-9 w-9 items-center justify-center rounded-full text-zinc-500 hover:bg-zinc-100 hover:text-zinc-900"
-            aria-label="Close camera modal"
-          >
+          <Button
+            onPress={onClose}
+            variant="ghost" size="icon-sm"
+            aria-label="Close camera modal">
             <X className="h-5 w-5" />
-          </button>
+          </Button>
         </div>
 
         {/* Body */}
@@ -262,31 +261,26 @@ export function CameraCaptureModal({
                 <div className="absolute top-3 left-3 rounded-full bg-black/60 px-2.5 py-1 text-2xs font-medium text-white">
                   {isFilament ? 'Center spool & label in ring' : 'Frame your 3D printer'}
                 </div>
-                <button
-                  type="button"
-                  onClick={handleFlipCamera}
-                  className="absolute top-3 right-3 flex h-9 w-9 items-center justify-center rounded-full bg-black/60 text-white hover:bg-black/80"
-                  aria-label="Switch camera"
-                >
+                <Button
+                  onPress={handleFlipCamera}
+                  variant="ghost" size="icon-sm" className="absolute top-3 right-3 bg-black/60 text-white hover:bg-black/80"
+                  aria-label="Switch camera">
                   <RefreshCw className="h-4 w-4" />
-                </button>
+                </Button>
               </div>
               <div className="flex items-center justify-between gap-3">
-                <button
-                  type="button"
-                  onClick={stopCameraStream}
-                  className="btn"
-                >
+                <Button
+                  onPress={stopCameraStream}
+                  variant="outline"
+              >
                   Cancel Live View
-                </button>
-                <button
-                  type="button"
-                  onClick={handleCaptureFrame}
-                  className="flex flex-1 items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover active:scale-[0.99]"
-                >
+                </Button>
+                <Button
+                  onPress={handleCaptureFrame}
+                  className="flex-1">
                   <Camera className="h-4 w-4" />
                   Capture Photo
-                </button>
+                </Button>
               </div>
             </div>
           ) : (
@@ -352,32 +346,27 @@ export function CameraCaptureModal({
                 </p>
 
                 <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                  <button
-                    type="button"
-                    onClick={() => rearCameraInputRef.current?.click()}
-                    className="flex items-center justify-center gap-2 rounded-full bg-primary px-4 py-3 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover active:scale-[0.99]"
-                  >
+                  <Button
+                    onPress={() => rearCameraInputRef.current?.click()}>
                     <Camera className="h-4 w-4" />
                     Phone Camera
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => uploadInputRef.current?.click()}
-                    className="btn min-h-11 active:scale-[0.99]"
-                  >
+                  </Button>
+                  <Button
+                    onPress={() => uploadInputRef.current?.click()}
+                    variant="outline" size="lg"
+                >
                     <Upload className="h-4 w-4" />
                     Upload Photo
-                  </button>
+                  </Button>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() => void startLiveCamera('environment')}
-                  className="btn mt-2.5 w-full"
-                >
+                <Button
+                  onPress={() => void startLiveCamera('environment')}
+                  variant="outline" className="mt-2.5 w-full"
+              >
                   <Video className="h-3.5 w-3.5 text-zinc-500" />
                   Open Live Camera Viewfinder
-                </button>
+                </Button>
               </div>
 
               {cameraError && (

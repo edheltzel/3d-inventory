@@ -5,6 +5,7 @@ import type { Filament } from '../../shared/types';
 import { formatWeight, isLowStock } from '../lib/format';
 import { routeHref } from '../lib/route';
 import { LocationQrModal } from './LocationQrModal';
+import { Button } from './ui/button';
 
 interface LocationDetailProps {
   locationId: string;
@@ -47,9 +48,9 @@ export function LocationDetail({ locationId, locations, spools, onAddHere }: Loc
             <button type="button" onClick={() => setShowQr(true)} className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-3 text-sm font-semibold hover:bg-zinc-50">
               <QrCode size={16} aria-hidden="true" /> Label
             </button>
-            <button type="button" onClick={() => onAddHere(node.id)} className="inline-flex min-h-11 items-center gap-2 rounded-full bg-primary px-4 text-sm font-semibold text-white hover:bg-primary-hover">
+            <Button onPress={() => onAddHere(node.id)} size="lg">
               <Plus size={16} aria-hidden="true" /> Add spool here
-            </button>
+            </Button>
           </div>
         </div>
         {here.length === 0 ? (
