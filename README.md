@@ -1,11 +1,15 @@
-# 3D Inventory
+# Layerhouse
 
-**Know every spool on the shelf.** A self-hosted, phone-first inventory for 3D printing filament: what you have, how much is left, where it lives, and which printer it is loaded in.
+[![License: MIT](https://img.shields.io/badge/license-MIT-121212)](LICENSE)
+[![Cloudflare Workers](https://img.shields.io/badge/Cloudflare-Workers-F38020?logo=cloudflare&logoColor=white)](https://workers.cloudflare.com/)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
+[![PWA](https://img.shields.io/badge/PWA-installable-5A0FC8?logo=pwa&logoColor=white)](#install-on-your-phone)
+
+**Know every spool on the shelf.** Layerhouse is a self-hosted 3D printing filament inventory: a spool manager and filament tracker that shows what you have, how much is left, where it lives, and which printer it is loaded in. It is a mobile-first PWA, so it installs on your phone and works right at the shelf.
 
 <p align="center">
-  <img src="docs/screenshots/spools-390.webp" alt="Filament inventory on a phone" width="250" />
-  &nbsp;&nbsp;
-  <img src="docs/screenshots/spools-1440.webp" alt="Filament inventory on a desktop" width="560" />
+  <img src="docs/social-card.png" alt="Layerhouse, a self-hosted 3D printing filament inventory and spool tracker" width="820" />
 </p>
 
 Scan a spool, snap a photo or import a spreadsheet. The app fills in brand, color and material, tracks remaining weight, nudges you when a spool's location is a month old, and keeps printer maintenance on schedule. It runs on one Cloudflare Worker and installs on your phone as an app.
@@ -16,7 +20,11 @@ Scan a spool, snap a photo or import a spreadsheet. The app fills in brand, colo
 
 Stock tiles up top (total spools, grams left, low spools, materials), then search, filters and a list or grid. Each row shows the color swatch, how much is left and where it is. A spool counts as low at 20% or less of its new weight, and the quick buttons log usage in one tap.
 
-<p align="center"><img src="docs/screenshots/spools-1440.webp" alt="Spool list with stock tiles and filters" width="820" /></p>
+<p align="center">
+  <img src="docs/screenshots/spools-390.webp" alt="3D printing filament inventory on a phone: spool list with remaining weight" width="250" />
+  &nbsp;&nbsp;
+  <img src="docs/screenshots/spools-1440.webp" alt="Filament tracker on a desktop: stock tiles, filters and spool list" width="560" />
+</p>
 
 ### Add a spool in seconds
 
