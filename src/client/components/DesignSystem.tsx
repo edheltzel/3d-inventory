@@ -46,6 +46,38 @@ const RADII = [
 ] as const;
 const MATERIALS = ['PLA', 'PETG', 'ABS', 'TPU'] as const;
 
+const RAC = 'https://react-aria.adobe.com/';
+const SHADCN = 'https://ui.shadcn.com/docs/components/aria/';
+const APG_BUTTON = 'https://www.w3.org/WAI/ARIA/apg/patterns/button/';
+
+const PRIMITIVES: { name: string; file: string; parts: (readonly [string, string])[]; shadcn?: string; uses: string }[] = [
+  { name: 'Button', file: 'button', parts: [['Button', `${RAC}Button`], ['Link', `${RAC}Link`]], shadcn: 'button', uses: 'Every screen' },
+  { name: 'Toggle', file: 'toggle', parts: [['ToggleButton', `${RAC}ToggleButton`]], shadcn: 'toggle', uses: 'Spool and printer forms, maintenance' },
+  { name: 'ToggleGroup', file: 'toggle-group', parts: [['ToggleButtonGroup', `${RAC}ToggleButtonGroup`]], shadcn: 'toggle-group', uses: 'Not used yet' },
+  { name: 'Segmented', file: 'Segmented', parts: [['button + aria-pressed', APG_BUTTON]], uses: 'Filament filters' },
+  { name: 'Checkbox', file: 'checkbox', parts: [['Checkbox', `${RAC}Checkbox`]], shadcn: 'checkbox', uses: 'Spool form' },
+  { name: 'Switch', file: 'switch', parts: [['Switch', `${RAC}Switch`]], shadcn: 'switch', uses: 'This page' },
+  { name: 'Input', file: 'input', parts: [['Input', `${RAC}TextField`]], shadcn: 'input', uses: 'Forms, search, scan, maintenance' },
+  { name: 'Textarea', file: 'textarea', parts: [['TextArea', `${RAC}TextField`]], shadcn: 'textarea', uses: 'Spool and printer forms, import' },
+  { name: 'Label', file: 'label', parts: [['Label', `${RAC}TextField`]], shadcn: 'label', uses: 'Field, this page' },
+  { name: 'Field', file: 'field', parts: [], shadcn: 'field', uses: 'This page' },
+  { name: 'NativeSelect', file: 'native-select', parts: [['<select>', 'https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/select']], shadcn: 'native-select', uses: 'Forms, filters, scan, import' },
+  { name: 'Select', file: 'select', parts: [['Select', `${RAC}Select`], ['ListBox', `${RAC}ListBox`], ['Popover', `${RAC}Popover`]], shadcn: 'select', uses: 'This page' },
+  { name: 'Combobox', file: 'combobox', parts: [['ComboBox', `${RAC}ComboBox`], ['TagGroup', `${RAC}TagGroup`]], shadcn: 'combobox', uses: 'Not used yet' },
+  { name: 'InputGroup', file: 'input-group', parts: [['Group', `${RAC}Group`]], shadcn: 'input-group', uses: 'Select, Combobox' },
+  { name: 'DropdownMenu', file: 'dropdown-menu', parts: [['Menu', `${RAC}Menu`], ['Popover', `${RAC}Popover`]], shadcn: 'dropdown-menu', uses: 'This page' },
+  { name: 'Sheet', file: 'sheet', parts: [['ModalOverlay, Modal, Dialog', `${RAC}Modal`]], shadcn: 'sheet', uses: 'Every editor, scanner and QR sheet' },
+  { name: 'useConfirm', file: 'useConfirm', parts: [['Dialog role alertdialog', `${RAC}Modal`]], uses: 'Delete in locations, maintenance, app' },
+  { name: 'Dialog, AlertDialog', file: 'dialog', parts: [['DialogTrigger, Modal, Dialog', `${RAC}Modal`]], shadcn: 'dialog', uses: 'Not used yet' },
+  { name: 'Tabs', file: 'tabs', parts: [['Tabs', `${RAC}Tabs`]], shadcn: 'tabs', uses: 'This page' },
+  { name: 'Tooltip', file: 'tooltip', parts: [['TooltipTrigger, Tooltip', `${RAC}Tooltip`]], shadcn: 'tooltip', uses: 'This page' },
+  { name: 'Progress', file: 'progress', parts: [['ProgressBar', `${RAC}ProgressBar`]], shadcn: 'progress', uses: 'This page' },
+  { name: 'Separator', file: 'separator', parts: [['Separator', `${RAC}Separator`]], shadcn: 'separator', uses: 'Field, this page' },
+  { name: 'Badge, Card, Skeleton', file: 'badge', parts: [], shadcn: 'badge', uses: 'This page' },
+  { name: 'Toaster', file: 'sonner', parts: [['Sonner', 'https://sonner.emilkowal.ski/toaster']], shadcn: 'sonner', uses: 'App shell' },
+];
+
+
 function Section({ title, note, children }: { title: string; note: string; children: ReactNode }) {
   return (
     <section className="pane p-5 sm:p-6">
@@ -238,6 +270,32 @@ export function DesignSystem() {
             <Tooltip>Spool QR label</Tooltip>
           </TooltipTrigger>
         </div>
+      </Section>
+
+      <Section title="Primitives" note="Each control, the React Aria primitive under it, and the shadcn aria-nova item it came from. Checked Dec 2026 against react-aria-components 1.23.0 and shadcn 4.24.1.">
+        <ul className="flex flex-col divide-y divide-line text-sm">
+          {PRIMITIVES.map((item) => (
+            <li key={item.name} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 py-2.5 sm:grid sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)_minmax(0,4rem)_minmax(0,12rem)] sm:gap-3">
+              <p className="basis-full font-semibold">
+                {item.name} <span className="text-2xs font-medium text-faint">{item.file}.tsx</span>
+              </p>
+              <p className="flex flex-wrap gap-x-2 text-muted-foreground">
+                {item.parts.length === 0 && <span>Plain HTML, no React Aria</span>}
+                {item.parts.map(([label, href]) => (
+                  <a key={label} href={href} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-ink">{label}</a>
+                ))}
+              </p>
+              <p className="text-muted-foreground">
+                {item.shadcn ? (
+                  <a href={`${SHADCN}${item.shadcn}`} target="_blank" rel="noreferrer" className="underline underline-offset-4 hover:text-ink">shadcn</a>
+                ) : (
+                  'Ours'
+                )}
+              </p>
+              <p className="basis-full text-xs text-faint">{item.uses}</p>
+            </li>
+          ))}
+        </ul>
       </Section>
 
       {sheetOpen && (
