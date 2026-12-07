@@ -12,6 +12,7 @@
     "resolveJsonModule": true,
     "isolatedModules": true,
     "noEmit": true,
+    "allowImportingTsExtensions": true,
     "baseUrl": ".",
     "paths": { "@/*": ["./src/client/*"] },
     "types": ["vite/client", "vite-plugin-pwa/client", "node"]
@@ -21,6 +22,8 @@
     "src/shared",
     "src/tests",
     "vite.config.ts",
+    "cloudflare.demo.config.ts",
+    "deploy/demo/cloudflare.config.ts",
     "vitest.config.ts",
     "worker-configuration.d.ts"
   ]

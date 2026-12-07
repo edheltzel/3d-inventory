@@ -1,0 +1,100 @@
+import { describe, expect, it, vi } from 'vitest';
+import { createDemoClient } from '../client/lib/demo-api';
+import type { DemoBackend } from '../client/lib/demo-backend';
+import type { DemoState } from '../client/lib/demo-store';
+import { isLowStock } from '../client/lib/format';
+import { addDaysToIsoDate, todayIsoDate } from '../shared/maintenance';
+
+function memoryBackend(): DemoBackend {
+  let state: DemoState | null = null;
+  const photos = new Map<string, Blob>();
+  return {
+    loadState: async () => structuredClone(state),
+    saveState: async (next) => { state = structuredClone(next); },
+    putPhoto: async (key, blob) => { photos.set(key, blob); },
+    getPhoto: async (key) => photos.get(key) ?? null,
+    deletePhoto: async (key) => { photos.delete(key); },
+    replaceState: async (next) => { state = structuredClone(next); photos.clear(); },
+  };
+}
+
+const spool = { brand: 'Test brand', colorName: 'Blue', colorHex: '#0000FF', material: 'PLA' as const };
+const pixel = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M/wHwAEAQH/5nNX1wAAAABJRU5ErkJggg==';
+
+describe('browser-only demo', () => {
+  it('allows six location levels, rejects a seventh, and updates paths after rename', async () => {
+    const { api } = createDemoClient(memoryBackend());
+    const root = await api.createLocation({ name: 'Test root' });
+    const filament = await api.createFilament({ ...spool, location: 'Test root / B / C / D / E / F' });
+    await expect(api.createLocation({ name: 'G', parentId: filament.locationId })).rejects.toThrow('at most 6');
+    await expect(api.createFilament({ ...spool, location: 'One / Two / Three / Four / Five / Six / Seven' })).rejects.toThrow('at most 6');
+    await expect(api.deleteLocation(root.id)).rejects.toThrow('Move the spools');
+    await api.renameLocation(root.id, 'Moved');
+    expect(await api.listFilaments({ search: 'Moved / B' })).toEqual([expect.objectContaining({ id: filament.id, location: 'Moved / B / C / D / E / F' })]);
+    expect(await api.listLocations()).not.toContainEqual(expect.objectContaining({ name: 'One' }));
+  });
+
+  it('keeps the 20% low-stock boundary after saving weights', async () => {
+    const { api } = createDemoClient(memoryBackend());
+    const filament = await api.createFilament({ ...spool, freshWeightG: 1000, remainingWeightG: 201 });
+    expect(isLowStock(filament)).toBe(false);
+    await api.updateFilament(filament.id, { remainingWeightG: 200 });
+    const [saved] = await api.listFilaments({ brand: 'test brand', material: 'PLA', colorFamily: 'blue' });
+    expect(saved?.remainingWeightG).toBe(200);
+    expect(saved && isLowStock(saved)).toBe(true);
+  });
+
+  it('classifies maintenance and advances recurring work on completion', async () => {
+    const { api } = createDemoClient(memoryBackend());
+    const printer = await api.createPrinter({ name: 'Test printer', model: '', brand: '' });
+    const today = todayIsoDate();
+    const recurring = await api.createMaintenanceTask(printer.id, { title: 'Clean', dueDate: addDaysToIsoDate(today, -1), intervalDays: 14 });
+    const oneOff = await api.createMaintenanceTask(printer.id, { title: 'Tune', dueDate: addDaysToIsoDate(today, 7) });
+    expect(recurring.urgency).toBe('overdue');
+    expect(oneOff.urgency).toBe('due_soon');
+    expect((await api.listPrinters()).find((p) => p.id === printer.id)).toMatchObject({ overdueCount: 1, dueSoonCount: 1 });
+    expect(await api.completeMaintenanceTask(recurring.id, { completedDate: today, notes: 'Done' })).toMatchObject({ task: { status: 'pending', urgency: 'upcoming', dueDate: addDaysToIsoDate(today, 14) }, historyEntry: { taskId: recurring.id, notes: 'Done' } });
+    expect((await api.completeMaintenanceTask(oneOff.id)).task.urgency).toBe('completed');
+    await api.deleteMaintenanceTask(recurring.id);
+    expect((await api.listPrinters()).find((p) => p.id === printer.id)?.history).toContainEqual(expect.objectContaining({ taskTitle: 'Clean', taskId: null }));
+  });
+
+  it('loads stored photo blobs, revokes replaced URLs, and resets to the seed', async () => {
+    const backend = memoryBackend();
+    const client = createDemoClient(backend);
+    const photo = await client.api.uploadPhotoDataUrl(pixel);
+    const filament = await client.api.createFilament({ ...spool, photoUrl: photo.photoUrl });
+    expect(await backend.getPhoto(photo.filename)).toBeInstanceOf(Blob);
+    const reopened = createDemoClient(backend);
+    const [saved] = await reopened.api.listFilaments({ brand: spool.brand });
+    expect(saved?.photoUrl).toMatch(/^blob:/);
+    expect(saved?.photoUrl).not.toBe(photo.photoUrl);
+    const replacement = await reopened.api.uploadPhotoDataUrl(pixel);
+    const revoke = vi.spyOn(URL, 'revokeObjectURL');
+    try {
+      await reopened.api.updateFilament(filament.id, { photoUrl: replacement.photoUrl });
+      expect(revoke).toHaveBeenCalledWith(saved?.photoUrl);
+      expect(await backend.getPhoto(photo.filename)).toBeNull();
+      await reopened.reset();
+      expect(revoke).toHaveBeenCalledWith(replacement.photoUrl);
+      expect(await backend.getPhoto(replacement.filename)).toBeNull();
+      const { api } = createDemoClient(backend);
+      expect(await api.listFilaments()).toHaveLength(6);
+      expect(await api.listPrinters()).toHaveLength(3);
+      expect(await api.listFilaments({ brand: spool.brand })).toEqual([]);
+    } finally {
+      revoke.mockRestore();
+      URL.revokeObjectURL(photo.photoUrl);
+    }
+  });
+
+  it('never sends photos to a provider and reports unreachable barcode lookup', async () => {
+    const fetchFn = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'));
+    const { api } = createDemoClient(memoryBackend(), { fetchFn });
+    expect(await api.analyzeFilamentPhoto({ imageDataUrl: pixel, fallbackColorHex: '#123456', fallbackColorName: 'Deep blue' })).toMatchObject({ mode: 'fallback', provider: 'local_color', detected: { colorHex: '#123456', colorName: 'Deep blue' } });
+    const photo = await api.uploadPhotoDataUrl(pixel);
+    expect(fetchFn).not.toHaveBeenCalled();
+    await expect(api.lookupBarcode('12345678', 'daily')).rejects.toThrow('Add the spool by hand');
+    URL.revokeObjectURL(photo.photoUrl);
+  });
+});

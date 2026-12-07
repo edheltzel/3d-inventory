@@ -37,6 +37,7 @@ coverage/
 # Node / web
 node_modules/
 dist/
+dist-demo/
 build/
 out/
 .next/

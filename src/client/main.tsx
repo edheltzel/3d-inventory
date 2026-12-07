@@ -9,6 +9,8 @@ import './index.css';
 
 const DesignSystem = lazy(() => import('./components/DesignSystem').then((module) => ({ default: module.DesignSystem })));
 
+const DemoBanner = import.meta.env.MODE === 'demo' ? lazy(() => import('./components/DemoBanner')) : null;
+
 function Root() {
   const hash = useRouteHash();
   if (hash === '#/design') {
@@ -18,7 +20,12 @@ function Root() {
       </Suspense>
     );
   }
-  return <App />;
+  return (
+    <>
+      {DemoBanner && <Suspense fallback={null}><DemoBanner /></Suspense>}
+      <App />
+    </>
+  );
 }
 
 const updateServiceWorker = registerSW({
