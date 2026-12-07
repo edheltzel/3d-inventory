@@ -23,6 +23,7 @@ import { Toaster } from './ui/sonner';
 import { Toggle } from './ui/toggle';
 import { Tooltip, TooltipTrigger } from './ui/tooltip';
 import { useConfirm } from './ui/useConfirm';
+import { THEMES, applyTheme, storedTheme, type ThemeName } from '../themes';
 
 const COLORS = [
   ['canvas', 'Page'],
@@ -92,6 +93,7 @@ export function DesignSystem() {
   const [material, setMaterial] = useState<string>('PLA');
   const [view, setView] = useState<'all' | 'low' | 'empty'>('all');
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [theme, setTheme] = useState<ThemeName>(storedTheme);
   const { confirm, dialog } = useConfirm();
 
   return (
@@ -102,6 +104,16 @@ export function DesignSystem() {
         <p className="mt-1 max-w-xl text-sm text-muted-foreground">
           Corbel tokens on shadcn/ui components built with React Aria. Every control in the app comes from here.
         </p>
+        <Segmented
+          label="Theme"
+          className="mt-4 w-fit"
+          value={theme}
+          onChange={(name) => {
+            applyTheme(name);
+            setTheme(name);
+          }}
+          options={THEMES.map((name) => ({ value: name, label: name.charAt(0).toUpperCase() + name.slice(1) }))}
+        />
       </header>
 
       <Section title="Color" note="Mono ink on warm grey. Color only for stock and maintenance status.">

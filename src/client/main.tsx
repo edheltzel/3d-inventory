@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { registerSW } from 'virtual:pwa-register';
 import { App } from './App';
 import { useRouteHash } from './lib/route';
+import { initTheme } from './themes';
 import './index.css';
 
 const DesignSystem = lazy(() => import('./components/DesignSystem').then((module) => ({ default: module.DesignSystem })));
@@ -32,6 +33,8 @@ const updateServiceWorker = registerSW({
     setInterval(() => void registration.update(), 60 * 60 * 1000);
   },
 });
+
+initTheme();
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
