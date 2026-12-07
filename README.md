@@ -192,3 +192,7 @@ The maintainer's own instance runs on Workers and is private behind Cloudflare A
    - Your deployed `*.workers.dev` or custom-domain URL is public by default. To keep your personal workshop inventory private while staying convenient on your phone, attach a custom domain in the Cloudflare Dashboard (**Workers & Pages → 3d-inventory → Settings → Domains & Routes**) and protect it with a free **Cloudflare Zero Trust Access** self-hosted application policy (e.g. one-time email PIN or Google/GitHub login restricted to your email).
 
 Parked, not in v1: OrcaSlicer + Klipper usage tracking (design spec, "Later / Parked").
+
+## License
+
+[MIT](LICENSE) © 2026 Ed Heltzel
