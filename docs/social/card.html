@@ -1,0 +1,47 @@
+<!doctype html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Urbanist:wght@500;600;700&display=swap">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{width:1280px;height:640px;overflow:hidden}
+body{font-family:Urbanist,system-ui,sans-serif;color:#121212;background:#efefed;position:relative;-webkit-font-smoothing:antialiased}
+.blob{position:absolute;border-radius:50%;filter:blur(60px)}
+.b1{width:620px;height:620px;left:-160px;top:-220px;background:#e1e1de}
+.b2{width:700px;height:700px;right:-200px;top:-160px;background:#fafaf8}
+.b3{width:640px;height:520px;left:320px;bottom:-320px;background:#e4e4e1}
+.copy{position:absolute;left:72px;top:72px;bottom:72px;width:480px;display:flex;flex-direction:column}
+.logo{display:flex;align-items:center;gap:14px}
+.mark{width:52px;height:52px;border-radius:16px;background:#121212;display:grid;place-items:center}
+.eyebrow{font-size:17px;font-weight:600;color:#4f4f4c;letter-spacing:.01em}
+h1{font-size:76px;line-height:.98;font-weight:700;letter-spacing:-.035em;margin-top:44px}
+.tag{font-size:30px;line-height:1.2;font-weight:600;color:#4f4f4c;margin-top:20px;letter-spacing:-.015em}
+.chips{margin-top:auto;display:flex;flex-wrap:wrap;gap:8px}
+.chip{font-size:15px;font-weight:600;padding:8px 13px;border-radius:999px;background:rgba(255,255,255,.7);box-shadow:inset 0 0 0 1px rgba(17,17,17,.12)}
+.chip.ink{background:#121212;color:#f6f6f4;box-shadow:none}
+.dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#7fd8ad;margin-right:8px;vertical-align:1px}
+.desk{position:absolute;left:578px;top:92px;width:660px;height:413px;border-radius:22px;overflow:hidden;background:#fff;
+ box-shadow:0 0 0 1px rgba(17,17,17,.08),0 40px 80px -40px rgba(0,0,0,.4)}
+.desk img{width:100%;display:block}
+.phone{position:absolute;left:530px;top:226px;width:200px;height:372px;border-radius:34px;padding:7px;background:#121212;
+ box-shadow:0 40px 70px -30px rgba(0,0,0,.55)}
+.phone div{width:100%;height:100%;border-radius:27px;overflow:hidden;background:#efefed}
+.phone img{width:100%;display:block}
+.swatches{position:absolute;right:72px;bottom:72px;display:flex;gap:6px;align-items:center}
+.sw{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+</style></head><body>
+<div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div>
+<div class="copy">
+  <div class="logo"><div class="mark"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#f6f6f4" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><path d="M6 12c0-2.2 1.2-4.2 3-5.2"/><path d="M18 12c0 2.2-1.2 4.2-3 5.2"/><circle cx="12" cy="12" r="2"/></svg></div>
+  <span class="eyebrow">3D printing filament inventory</span></div>
+  <h1>Layerhouse</h1>
+  <p class="tag">Know every spool<br>on the shelf.</p>
+  <div class="chips">
+    <span class="chip ink"><span class="dot"></span>Filament inventory</span>
+    <span class="chip">Spool tracking</span>
+    <span class="chip">PWA</span>
+    <span class="chip">Cloudflare Workers</span>
+  </div>
+</div>
+<div class="desk"><img src="../screenshots/spools-1440.webp"></div>
+<div class="phone"><div><img src="../screenshots/spools-390.webp"></div></div>
+<div class="swatches"><span class="sw" style="background:#f4f4f5"></span><span class="sw" style="background:#14b8a6"></span><span class="sw" style="background:#2563eb"></span><span class="sw" style="background:#c2410c"></span><span class="sw" style="background:#2b2b2b"></span></div>
+</body></html>
