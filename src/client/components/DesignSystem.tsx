@@ -99,7 +99,7 @@ export function DesignSystem() {
   return (
     <main className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-8 sm:px-6">
       <header>
-        <p className="text-2xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">3D Inventory</p>
+        <p className="text-2xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">Layerhouse</p>
         <h1 className="text-[34px] font-semibold tracking-[-0.035em]">Design system</h1>
         <p className="mt-1 max-w-xl text-sm text-muted-foreground">
           Corbel tokens on shadcn/ui components built with React Aria. Every control in the app comes from here.

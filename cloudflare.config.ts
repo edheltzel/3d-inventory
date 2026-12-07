@@ -2,7 +2,7 @@ import { bindings, defineConfig } from "cf/config";
 
 export default defineConfig({
 	worker: {
-		name: "3d-inventory",
+		name: "layerhouse",
 		compatibilityDate: "2026-11-19",
 		entrypoint: "./src/worker/index.ts",
 		observability: {
