@@ -41,7 +41,7 @@ export const COLOR_FAMILY_LABELS: Record<ColorFamily, string> = {
 export type FilamentSource = 'ai_vision' | 'color_fallback' | 'manual';
 
 export interface FilamentSourcedData {
-  provider?: 'openai' | 'anthropic' | 'local_color' | 'manual';
+  provider?: 'openai' | 'anthropic' | 'openrouter' | 'local_color' | 'manual';
   detectedAt?: string;
   confidence?: 'high' | 'medium' | 'low';
   brand?: string | null;
@@ -183,9 +183,12 @@ export interface PrinterWithDetails extends Printer {
   dueSoonCount: number;
 }
 
+export type VisionSource = 'user' | 'server' | 'fallback';
+
 export interface VisionAnalysisResult {
   mode: 'ai' | 'fallback';
-  provider: 'openai' | 'anthropic' | 'local_color';
+  provider: 'openai' | 'anthropic' | 'openrouter' | 'local_color';
+  visionSource?: VisionSource;
   notice: string | null;
   confidence: 'high' | 'medium' | 'low';
   detected: {
@@ -201,5 +204,29 @@ export interface VisionAnalysisResult {
 
 export interface ConfigStatus {
   visionConfigured: boolean;
-  visionProvider: 'openai' | 'anthropic' | 'fallback';
+  visionProvider: 'openai' | 'anthropic' | 'openrouter' | 'fallback';
+  visionSource: VisionSource;
+}
+
+export type VisionCredentialProvider = 'openai' | 'anthropic' | 'openrouter';
+export type VisionCredentialSource = 'byok' | 'openrouter_oauth';
+
+export interface VisionCredentialSummary {
+  provider: VisionCredentialProvider;
+  source: VisionCredentialSource;
+  model: string | null;
+  keyHint: string;
+  connectedAt: string;
+  lastUsedAt: string | null;
+  lastError: string | null;
+  active: boolean;
+}
+
+export interface VisionSettings {
+  signedIn: boolean;
+  email: string | null;
+  storageReady: boolean;
+  serverConfigured: boolean;
+  visionSource: VisionSource;
+  credentials: VisionCredentialSummary[];
 }

@@ -220,6 +220,7 @@ export function createTestWorkerEnv(overrides: Partial<WorkerEnv> = {}): {
     DB: db,
     PHOTOS: bucket,
     VISION_PROVIDER: 'auto',
+    ACCESS_DEV_USER: 'dev@layerhouse.test',
     ...overrides,
   };
   return { env, r2Keys: keys, close };

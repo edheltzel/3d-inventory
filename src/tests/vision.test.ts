@@ -68,14 +68,17 @@ describe('vision parsing and normalization', () => {
     expect(getVisionConfigStatus({})).toEqual({
       visionConfigured: false,
       visionProvider: 'fallback',
+      visionSource: 'fallback',
     });
     expect(getVisionConfigStatus({ OPENAI_API_KEY: 'sk-test' })).toEqual({
       visionConfigured: true,
       visionProvider: 'openai',
+      visionSource: 'server',
     });
     expect(getVisionConfigStatus({ ANTHROPIC_API_KEY: 'sk-ant-test' })).toEqual({
       visionConfigured: true,
       visionProvider: 'anthropic',
+      visionSource: 'server',
     });
   });
 

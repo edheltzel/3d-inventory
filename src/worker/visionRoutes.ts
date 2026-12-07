@@ -1,0 +1,270 @@
+import type { Context, Hono } from 'hono';
+import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { z } from 'zod';
+import type { VisionCredentialProvider, VisionSettings } from '../shared/types';
+import {
+  VisionCredentialStore,
+  credentialAad,
+  importCredentialKek,
+  openSecret,
+  summarizeCredential,
+  type StoredVisionCredential,
+} from './credentials';
+import type { WorkerEnv } from './env';
+import { resolveIdentity, type AccessIdentity } from './identity';
+import { encodeBytesToBase64 } from './photos';
+import { getVisionConfigStatus, serverVisionCredential, type VisionCredential } from './vision';
+
+type WorkerApp = Hono<{ Bindings: WorkerEnv }>;
+type WorkerContext = Context<{ Bindings: WorkerEnv }>;
+
+export const OPENROUTER_START_PATH = '/api/me/vision-credential/openrouter/start';
+export const OPENROUTER_CALLBACK_PATH = '/api/me/vision-credential/openrouter/callback';
+const OPENROUTER_AUTH_URL = 'https://openrouter.ai/auth';
+const OPENROUTER_KEYS_URL = 'https://openrouter.ai/api/v1/auth/keys';
+const OAUTH_STATE_TTL_SECONDS = 600;
+const OAUTH_STATE_PREFIX = 'vision-oauth:openrouter:';
+const OAUTH_COOKIE = 'layerhouse_vision_oauth';
+const OAUTH_COOKIE_OPTIONS = { httpOnly: true, sameSite: 'Lax', path: OPENROUTER_CALLBACK_PATH } as const;
+
+const byokSchema = z.object({
+  provider: z.enum(['openai', 'anthropic']),
+  apiKey: z.string().trim().min(8, 'Paste the whole API key.').max(400),
+  model: z.string().trim().max(120).regex(/^(?:[a-zA-Z0-9._:-]+)?$/).optional(),
+});
+
+const providerSchema = z.enum(['openai', 'anthropic', 'openrouter']);
+
+const PROVIDER_NAMES: Record<VisionCredentialProvider, string> = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  openrouter: 'OpenRouter',
+};
+
+interface PendingOAuth {
+  verifier: string;
+  userSub: string;
+}
+
+export interface UserVisionContext {
+  identity: AccessIdentity | null;
+  kek: CryptoKey | null;
+  store: VisionCredentialStore;
+  active: StoredVisionCredential | null;
+}
+
+async function loadKek(env: WorkerEnv): Promise<CryptoKey | null> {
+  if (!env.CREDENTIALS_KEK?.trim()) return null;
+  try {
+    return await importCredentialKek(env.CREDENTIALS_KEK);
+  } catch {
+    return null;
+  }
+}
+
+export async function loadUserVisionContext(c: WorkerContext, fetchFn: typeof fetch): Promise<UserVisionContext> {
+  const identity = await resolveIdentity(c.req.raw, c.env, fetchFn);
+  const kek = await loadKek(c.env);
+  const store = new VisionCredentialStore(c.env.DB);
+  const active = identity ? await store.active(identity.sub) : null;
+  return { identity, kek, store, active };
+}
+
+export function configStatusFor(env: WorkerEnv, context: UserVisionContext) {
+  if (context.active && !context.kek) return getVisionConfigStatus();
+  return getVisionConfigStatus(env, context.active?.provider ?? null);
+}
+
+export async function unlockUserCredential(context: UserVisionContext): Promise<VisionCredential | null> {
+  const { identity, kek, active, store } = context;
+  if (!identity || !kek || !active) return null;
+  try {
+    const apiKey = await openSecret(kek, active.sealed, credentialAad(identity.sub, active.provider));
+    return { provider: active.provider, apiKey, model: active.model, source: 'user' };
+  } catch {
+    await store.recordUse(identity.sub, active, 'The saved key could not be unlocked. Add it again.');
+    return null;
+  }
+}
+
+function base64Url(bytes: Uint8Array): string {
+  return encodeBytesToBase64(bytes).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function randomToken(): string {
+  return base64Url(crypto.getRandomValues(new Uint8Array(32)));
+}
+
+async function pkceChallenge(verifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+  return base64Url(new Uint8Array(digest));
+}
+
+async function validateProviderKey(
+  provider: 'openai' | 'anthropic',
+  apiKey: string,
+  fetchFn: typeof fetch
+): Promise<{ ok: true } | { ok: false; status: 400 | 502; error: string }> {
+  const name = PROVIDER_NAMES[provider];
+  let response: Response;
+  try {
+    response =
+      provider === 'openai'
+        ? await fetchFn('https://api.openai.com/v1/models', {
+            redirect: 'error',
+            signal: AbortSignal.timeout(10_000),
+            headers: { Authorization: `Bearer ${apiKey}` },
+          })
+        : await fetchFn('https://api.anthropic.com/v1/models?limit=1', {
+            redirect: 'error',
+            signal: AbortSignal.timeout(10_000),
+            headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+          });
+  } catch {
+    return { ok: false, status: 502, error: `Could not reach ${name} to check the key. Try again.` };
+  }
+  if (response.status === 401 || response.status === 403) {
+    return { ok: false, status: 400, error: `${name} did not accept that key.` };
+  }
+  if (!response.ok) {
+    return { ok: false, status: 502, error: `${name} could not check the key right now (status ${response.status}).` };
+  }
+  return { ok: true };
+}
+
+function settingsRedirect(c: WorkerContext, outcome: 'connected' | 'expired' | 'denied' | 'failed') {
+  return c.redirect(`/?vision=${outcome}`, 302);
+}
+
+export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof fetch) {
+  app.use('/api/me/*', async (c, next) => {
+    await next();
+    c.header('Cache-Control', 'no-store');
+    c.header('Referrer-Policy', 'no-referrer');
+  });
+
+  app.get('/api/me/vision-credential', async (c) => {
+    const context = await loadUserVisionContext(c, fetchFn);
+    const credentials = context.identity ? await context.store.list(context.identity.sub) : [];
+    const settings: VisionSettings = {
+      signedIn: Boolean(context.identity),
+      email: context.identity?.email ?? null,
+      storageReady: Boolean(context.kek),
+      serverConfigured: Boolean(serverVisionCredential(c.env)),
+      visionSource: configStatusFor(c.env, context).visionSource,
+      credentials: credentials.map((credential) =>
+        summarizeCredential(credential, credential.provider === context.active?.provider)
+      ),
+    };
+    return c.json(settings);
+  });
+
+  app.put('/api/me/vision-credential', async (c) => {
+    const context = await loadUserVisionContext(c, fetchFn);
+    if (!context.identity) return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
+    if (!context.kek) return c.json({ error: 'Key storage is not set up on this server.' }, 503);
+
+    const parsed = byokSchema.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success) {
+      return c.json({ error: 'Choose OpenAI or Anthropic and enter a valid API key.' }, 400);
+    }
+    const { provider, apiKey, model } = parsed.data;
+    if (model?.includes(apiKey)) return c.json({ error: 'The model field expects a model ID, not an API key.' }, 400);
+    const check = await validateProviderKey(provider, apiKey, fetchFn);
+    if (!check.ok) return c.json({ error: check.error }, check.status);
+
+    const saved = await context.store.save({
+      userSub: context.identity.sub,
+      userEmail: context.identity.email,
+      provider,
+      source: 'byok',
+      model: model || null,
+      apiKey,
+      kek: context.kek,
+    });
+    return c.json({ credential: summarizeCredential(saved, true) });
+  });
+
+  app.delete('/api/me/vision-credential/:provider', async (c) => {
+    const identity = await resolveIdentity(c.req.raw, c.env, fetchFn);
+    if (!identity) return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
+    const provider = providerSchema.safeParse(c.req.param('provider'));
+    if (!provider.success) return c.json({ error: 'Unknown provider' }, 400);
+    const removed = await new VisionCredentialStore(c.env.DB).remove(identity.sub, provider.data);
+    if (!removed) return c.json({ error: 'No saved key for that provider' }, 404);
+    return c.json({ deleted: provider.data });
+  });
+
+  app.get(OPENROUTER_START_PATH, async (c) => {
+    const context = await loadUserVisionContext(c, fetchFn);
+    if (!context.identity) return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
+    if (!context.kek || !c.env.CACHE) return c.json({ error: 'Key storage is not set up on this server.' }, 503);
+
+    const state = randomToken();
+    const verifier = randomToken();
+    const pending: PendingOAuth = { verifier, userSub: context.identity.sub };
+    await c.env.CACHE.put(`${OAUTH_STATE_PREFIX}${state}`, JSON.stringify(pending), {
+      expirationTtl: OAUTH_STATE_TTL_SECONDS,
+    });
+
+    const authUrl = new URL(OPENROUTER_AUTH_URL);
+    authUrl.searchParams.set('callback_url', new URL(OPENROUTER_CALLBACK_PATH, c.req.url).toString());
+    authUrl.searchParams.set('code_challenge', await pkceChallenge(verifier));
+    authUrl.searchParams.set('code_challenge_method', 'S256');
+    authUrl.searchParams.set('state', state);
+    authUrl.searchParams.set('key_label', 'Layerhouse photo AI');
+    authUrl.searchParams.set('limit', '5');
+    setCookie(c, OAUTH_COOKIE, state, {
+      ...OAUTH_COOKIE_OPTIONS,
+      secure: new URL(c.req.url).protocol === 'https:',
+      maxAge: OAUTH_STATE_TTL_SECONDS,
+    });
+    return c.redirect(authUrl.toString(), 302);
+  });
+
+  app.get(OPENROUTER_CALLBACK_PATH, async (c) => {
+    const state = c.req.query('state');
+    const code = c.req.query('code');
+    const browserState = getCookie(c, OAUTH_COOKIE);
+    if (!state || !code) return settingsRedirect(c, 'denied');
+    if (state !== browserState || !/^[a-zA-Z0-9_-]{43}$/.test(state)) return settingsRedirect(c, 'expired');
+
+    const key = `${OAUTH_STATE_PREFIX}${state}`;
+    const pending = (await c.env.CACHE?.get(key, 'json')) as PendingOAuth | null | undefined;
+    if (!pending?.verifier || !pending.userSub) return settingsRedirect(c, 'expired');
+
+    const context = await loadUserVisionContext(c, fetchFn);
+    if (!context.identity || context.identity.sub !== pending.userSub || !context.kek) {
+      return settingsRedirect(c, 'failed');
+    }
+    await c.env.CACHE?.delete(key);
+    deleteCookie(c, OAUTH_COOKIE, OAUTH_COOKIE_OPTIONS);
+
+    let apiKey: unknown;
+    try {
+      const response = await fetchFn(OPENROUTER_KEYS_URL, {
+        method: 'POST',
+        redirect: 'error',
+        signal: AbortSignal.timeout(10_000),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code, code_verifier: pending.verifier, code_challenge_method: 'S256' }),
+      });
+      if (!response.ok) return settingsRedirect(c, 'failed');
+      apiKey = ((await response.json()) as { key?: unknown }).key;
+    } catch {
+      return settingsRedirect(c, 'failed');
+    }
+    if (typeof apiKey !== 'string' || !apiKey.trim()) return settingsRedirect(c, 'failed');
+
+    await context.store.save({
+      userSub: context.identity.sub,
+      userEmail: context.identity.email,
+      provider: 'openrouter',
+      source: 'openrouter_oauth',
+      model: null,
+      apiKey: apiKey.trim(),
+      kek: context.kek,
+    });
+    return settingsRedirect(c, 'connected');
+  });
+}

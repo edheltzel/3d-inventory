@@ -1,0 +1,207 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import { createWorkerApp } from '../worker/app';
+import { credentialAad, importCredentialKek, openSecret, sealSecret } from '../worker/credentials';
+import { OPENROUTER_CALLBACK_PATH, OPENROUTER_START_PATH } from '../worker/visionRoutes';
+import { createTestWorkerEnv } from './helpers/cfBindings';
+
+const AUD = 'layerhouse-app-test-audience';
+const TEAM = 'layerhouse-test.cloudflareaccess.com';
+const HOST = 'https://layerhouse.test';
+const EMAIL = 'ed@rainyday.media';
+const KEK = btoa('a'.repeat(32));
+const PATH = '/api/me/vision-credential';
+const USER_KEY = 'sk-test-user-1234';
+const ROUTER_KEY = 'sk-or-test-4567';
+const PHOTO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=';
+
+let signingKeys: Awaited<ReturnType<typeof generateKeyPair>>;
+let jwks: { keys: Awaited<ReturnType<typeof exportJWK>>[] };
+let alice: string;
+let bob: string;
+const closeEnvs: Array<() => void> = [];
+
+function token(sub: string, claims?: { aud?: string; email?: string; exp?: string | number }, privateKey = signingKeys.privateKey) {
+  return new SignJWT({ email: claims?.email ?? EMAIL }).setProtectedHeader({ alg: 'RS256', kid: 'test-key' })
+    .setIssuer(`https://${TEAM}`).setAudience(claims?.aud ?? AUD).setSubject(sub)
+    .setExpirationTime(claims?.exp ?? '5m').sign(privateKey);
+}
+
+beforeAll(async () => {
+  signingKeys = await generateKeyPair('RS256');
+  jwks = { keys: [{ ...await exportJWK(signingKeys.publicKey), kid: 'test-key', alg: 'RS256', use: 'sig' }] };
+  [alice, bob] = await Promise.all([token('alice'), token('bob')]);
+});
+
+afterAll(() => { for (const close of closeEnvs) close(); });
+
+function fixture() {
+  const { env, close } = createTestWorkerEnv({
+    ACCESS_AUD: AUD,
+    ACCESS_TEAM_DOMAIN: TEAM,
+    ACCESS_ALLOWED_EMAIL: EMAIL,
+    CREDENTIALS_KEK: KEK,
+    OPENAI_API_KEY: 'server-token',
+    OPENAI_BASE_URL: 'https://server-gateway.test/v1',
+  });
+  closeEnvs.push(close);
+  const providerRequests: Array<{ url: string; key: string | null }> = [];
+  const stored = new Map<string, string>();
+  env.CACHE = {
+    async get(key) { return JSON.parse(stored.get(key) ?? 'null') as unknown; },
+    async put(key, value, options) {
+      expect(options?.expirationTtl).toBe(600);
+      stored.set(key, value);
+    },
+    async delete(key) { stored.delete(key); },
+  };
+  let rejectVision = false;
+  const exchange = vi.fn(async (_init: RequestInit | undefined) => Response.json({ key: ROUTER_KEY }));
+  const fetchFn: typeof fetch = async (input, init) => {
+    const url = String(input);
+    if (url === `https://${TEAM}/cdn-cgi/access/certs`) return Response.json(jwks);
+    if (url === 'https://openrouter.ai/api/v1/auth/keys') return exchange(init);
+    const headers = new Headers(init?.headers);
+    const key = headers.get('authorization') ?? headers.get('x-api-key');
+    providerRequests.push({ url, key });
+    if (url.endsWith('/models') || url.includes('/models?')) {
+      return key?.includes('rejected') ? new Response(USER_KEY, { status: 401 }) : Response.json({ data: [] });
+    }
+    if (rejectVision) throw Error(`Untrusted provider error for ${USER_KEY}`);
+    const content = JSON.stringify({ brand: 'Polymaker', material: 'PLA' });
+    return url.includes('anthropic.com')
+      ? Response.json({ content: [{ type: 'text', text: content }] })
+      : Response.json({ choices: [{ message: { content } }] });
+  };
+  const app = createWorkerApp({ fetchFn });
+  function request(path: string, assertion: string | null = alice, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    if (assertion) headers.set('Cf-Access-Jwt-Assertion', assertion);
+    return app.request(HOST + path, { ...init, headers }, env);
+  }
+  function save(assertion = alice, { provider = 'openai', apiKey = USER_KEY } = {}) {
+    return request(PATH, assertion, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, apiKey }) });
+  }
+  function photo(assertion: string | null = alice) {
+    return request('/api/vision/analyze-filament', assertion, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imageDataUrl: PHOTO }) });
+  }
+  return { env, app, request, save, photo, providerRequests, exchange, stored, breakVision: () => { rejectVision = true; } };
+}
+
+describe('vision credentials', () => {
+  it('opens a sealed key only with the original user and provider AAD', async () => {
+    const kek = await importCredentialKek(KEK);
+    const aad = credentialAad('alice', 'openai');
+    const sealed = await sealSecret(kek, USER_KEY, aad);
+    expect(sealed.ciphertext).not.toContain(USER_KEY);
+    expect((await sealSecret(kek, USER_KEY, aad)).iv).not.toBe(sealed.iv);
+    await expect(openSecret(kek, sealed, aad)).resolves.toBe(USER_KEY);
+    await expect(openSecret(kek, sealed, credentialAad('bob', 'openai'))).rejects.toThrow();
+    await expect(openSecret(kek, sealed, credentialAad('alice', 'anthropic'))).rejects.toThrow();
+  });
+
+  it('requires a verified Access subject and rejects forged, expired, wrong AUD and wrong email assertions', async () => {
+    const f = fixture();
+    const otherSigner = await generateKeyPair('RS256');
+    for (const bad of [
+      await token('alice', { aud: 'different-app' }),
+      await token('alice', { email: 'other@example.test' }),
+      await token('alice', { exp: 1 }),
+      await token('alice', {}, otherSigner.privateKey),
+    ]) {
+      expect((await f.save(bad)).status).toBe(401);
+    }
+    const headerOnly = await f.request(PATH, null, {
+      method: 'PUT', headers: { 'Cf-Access-Authenticated-User-Email': EMAIL },
+    });
+    expect(headerOnly.status).toBe(401);
+    expect((await f.photo(null)).status).toBe(401);
+    expect((await f.save()).status).toBe(200);
+  });
+
+  it('validates BYOK, scopes reads and deletes to the JWT subject, and never exposes a stored key', async () => {
+    const f = fixture();
+    const refused = await f.save(alice, { apiKey: 'sk-rejected-0000' });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).not.toContain(USER_KEY);
+    expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [] });
+    const saved = await f.save();
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toMatchObject({ credential: { provider: 'openai', keyHint: '••••1234' } });
+    const settings = await f.request(PATH);
+    expect(settings.headers.get('cache-control')).toBe('no-store');
+    const responseText = await settings.text();
+    expect(responseText).not.toContain(USER_KEY);
+    expect(responseText).not.toContain('ciphertext');
+    expect(await (await f.request(PATH, bob)).json()).toMatchObject({ credentials: [], visionSource: 'server' });
+    expect((await f.request(`${PATH}/openai`, bob, { method: 'DELETE' })).status).toBe(404);
+    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'user', visionProvider: 'openai' });
+    expect((await f.request(`${PATH}/openai`, alice, { method: 'DELETE' })).status).toBe(200);
+    expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [], visionSource: 'server' });
+  });
+
+  it('uses a personal key only at its provider, otherwise the server key, then local color', async () => {
+    const f = fixture();
+    expect((await f.save()).status).toBe(200);
+    expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'user', provider: 'openai' });
+    expect(f.providerRequests.at(-1)).toEqual({ url: 'https://api.openai.com/v1/chat/completions', key: `Bearer ${USER_KEY}` });
+    expect(await (await f.photo(bob)).json()).toMatchObject({ visionSource: 'server' });
+    expect(f.providerRequests.at(-1)).toEqual({ url: 'https://server-gateway.test/v1/chat/completions', key: 'Bearer server-token' });
+    f.env.OPENAI_API_KEY = undefined;
+    expect(await (await f.photo(bob)).json()).toMatchObject({ visionSource: 'fallback', provider: 'local_color' });
+  });
+
+  it('does not bill the server key after personal key failure or KEK loss', async () => {
+    const f = fixture();
+    expect((await f.save()).status).toBe(200);
+    f.breakVision();
+    const failed = await f.photo();
+    const failedText = await failed.text();
+    expect(JSON.parse(failedText)).toMatchObject({ visionSource: 'fallback', provider: 'local_color' });
+    expect(failedText).not.toContain(USER_KEY);
+    f.env.CREDENTIALS_KEK = btoa('b'.repeat(32));
+    expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'fallback', provider: 'local_color' });
+    expect(f.providerRequests).toHaveLength(2);
+  });
+
+  it('limits signed-in photo requests before they reach a billable provider', async () => {
+    const f = fixture();
+    const original = Date.now;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(original());
+    try {
+      for (let i = 0; i < 12; i++) expect((await f.photo()).status).toBe(200);
+      const limited = await f.photo();
+      expect(limited.status).toBe(429);
+      expect(limited.headers.get('Retry-After')).toBe('60');
+      expect(f.providerRequests).toHaveLength(12);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('completes OpenRouter PKCE only for the original Access subject and browser, once', async () => {
+    const f = fixture();
+    const started = await f.request(OPENROUTER_START_PATH);
+    expect(started.status).toBe(302);
+    const redirect = new URL(started.headers.get('Location')!);
+    expect(redirect.origin).toBe('https://openrouter.ai');
+    expect(redirect.searchParams.get('callback_url')).toBe(HOST + OPENROUTER_CALLBACK_PATH);
+    expect(redirect.searchParams.get('code_challenge_method')).toBe('S256');
+    const state = redirect.searchParams.get('state')!;
+    const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+    const callback = `${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`;
+    expect((await f.request(callback)).headers.get('Location')).toBe('/?vision=expired');
+    expect((await f.request(callback, bob, { headers: { cookie } })).headers.get('Location')).toBe('/?vision=failed');
+    expect(f.exchange).not.toHaveBeenCalled();
+    const complete = await f.request(callback, alice, { headers: { cookie } });
+    expect(complete.headers.get('Location')).toBe('/?vision=connected');
+    const exchangeBody = JSON.parse(String(f.exchange.mock.calls[0]?.[0]?.body));
+    const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(exchangeBody.code_verifier));
+    expect(redirect.searchParams.get('code_challenge')).toBe(Buffer.from(hash).toString('base64url'));
+    expect(exchangeBody).toMatchObject({ code: 'mock-code', code_challenge_method: 'S256' });
+    expect((await f.request(callback, alice, { headers: { cookie } })).headers.get('Location')).toBe('/?vision=expired');
+    expect(f.exchange).toHaveBeenCalledOnce();
+    expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'user', provider: 'openrouter' });
+    expect(f.providerRequests.at(-1)).toEqual({ url: 'https://openrouter.ai/api/v1/chat/completions', key: `Bearer ${ROUTER_KEY}` });
+  });
+});

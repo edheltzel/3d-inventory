@@ -1,4 +1,4 @@
-import { Hono } from 'hono';
+import { Hono, type Handler } from 'hono';
 import { z } from 'zod';
 import {
   FILAMENT_MATERIALS,
@@ -24,7 +24,8 @@ import {
   servePhotoFromR2,
 } from './photos';
 import { seedSampleWorkshop } from './seed';
-import { analyzeFilamentPhoto, getVisionConfigStatus } from './vision';
+import { analyzeFilamentPhoto, buildFallbackVisionResult, getVisionConfigStatus } from './vision';
+import { configStatusFor, loadUserVisionContext, registerVisionCredentialRoutes, unlockUserCredential } from './visionRoutes';
 
 export interface WorkerAppOptions {
   fetchFn?: typeof fetch;
@@ -190,9 +191,14 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
     });
   });
 
-  app.get('/api/config/status', (c) => {
-    return c.json(getVisionConfigStatus(c.env));
-  });
+  const configHandler: Handler<{ Bindings: WorkerEnv }> = async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(configStatusFor(c.env, await loadUserVisionContext(c, fetchFn)));
+  };
+  app.get('/api/config', configHandler);
+  app.get('/api/config/status', configHandler);
+
+  registerVisionCredentialRoutes(app, fetchFn);
 
   // ---- Sample Data Seed ----
 
@@ -250,6 +256,14 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   // ---- AI Vision Filament Detection ----
 
   app.post('/api/vision/analyze-filament', async (c) => {
+    const context = await loadUserVisionContext(c, fetchFn);
+    if (!context.identity) {
+      return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
+    }
+    if (context.identity && !(await context.store.allowAnalysis(context.identity.sub))) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'Too many photo analyses. Try again in a minute.' }, 429);
+    }
     const contentType = c.req.header('content-type') || '';
     let imageBase64 = '';
     let mimeType = 'image/jpeg';
@@ -288,12 +302,17 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       fallbackColorName = parsed.data.fallbackColorName;
     }
 
-    const result = await analyzeFilamentPhoto(
-      { imageBase64, mimeType, fallbackColorHex, fallbackColorName },
-      c.env,
-      fetchFn
-    );
-    return c.json(result);
+    const input = { imageBase64, mimeType, fallbackColorHex, fallbackColorName };
+    const userCredential = await unlockUserCredential(context);
+    if (userCredential && context.identity && context.active) {
+      const result = await analyzeFilamentPhoto(input, c.env, fetchFn, userCredential);
+      await context.store.recordUse(context.identity.sub, context.active, result.notice);
+      return c.json(result);
+    }
+    if (context.active) {
+      return c.json(buildFallbackVisionResult(input, 'Could not unlock your saved key. Color only was used. Add the key again in AI vision settings.'));
+    }
+    return c.json(await analyzeFilamentPhoto(input, c.env, fetchFn));
   });
 
   // ---- Filaments CRUD ----
