@@ -530,3 +530,19 @@ describe('photo analysis without a provider call', () => {
     expect((await f.request('/api/health')).status).toBe(200);
   });
 });
+
+describe('photo analysis storage failure', () => {
+  it('returns a color-only result without calling a provider when vision storage fails', async () => {
+    const f = fixture();
+    await f.env.DB.prepare('DROP TABLE user_vision_credentials').run();
+    const analyzed = await f.photo();
+    expect(analyzed.status).toBe(200);
+    expect(await analyzed.json()).toMatchObject({ visionSource: 'fallback', notice: expect.stringContaining('Could not load') });
+    const g = fixture();
+    await g.env.DB.prepare('DROP TABLE vision_rate_limits').run();
+    const metered = await g.photo();
+    expect(metered.status).toBe(200);
+    expect(await metered.json()).toMatchObject({ visionSource: 'fallback' });
+    expect([...f.providerRequests, ...g.providerRequests]).toHaveLength(0);
+  });
+});

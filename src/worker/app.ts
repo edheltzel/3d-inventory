@@ -273,8 +273,6 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   // ---- AI Vision Filament Detection ----
 
   app.post('/api/vision/analyze-filament', async (c) => {
-    const context = await loadUserVisionContext(c, fetchFn);
-    const requester = visionRequester(context);
     const contentType = c.req.header('content-type') || '';
     let imageBase64 = '';
     let mimeType = 'image/jpeg';
@@ -314,6 +312,14 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
     }
 
     const input = { imageBase64, mimeType, fallbackColorHex, fallbackColorName };
+    const storageFallback = () => c.json(buildFallbackVisionResult(input, 'Could not load your AI vision settings. The spool color was read locally. Review details below.'));
+    let context: Awaited<ReturnType<typeof loadUserVisionContext>>;
+    try {
+      context = await loadUserVisionContext(c, fetchFn);
+    } catch {
+      return storageFallback();
+    }
+    const requester = visionRequester(context);
     if (!requester) {
       return c.json(buildFallbackVisionResult(input, serverVisionCredential(c.env)
         ? 'Sign in through Cloudflare Access to use AI vision. The spool color was read locally. Review details below.'
@@ -325,7 +331,15 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       return c.json(buildFallbackVisionResult(input, 'Could not unlock your saved key. Color only was used. Open AI vision settings to see your options.'));
     }
     const credential = userCredential ?? serverVisionCredential(c.env);
-    if (credential && !(await context.store.allowAnalysis(requester))) {
+    let allowed = true;
+    if (credential) {
+      try {
+        allowed = await context.store.allowAnalysis(requester);
+      } catch {
+        return storageFallback();
+      }
+    }
+    if (!allowed) {
       c.header('Retry-After', '60');
       return c.json({ error: 'Too many photo analyses. Try again in a minute.' }, 429);
     }
