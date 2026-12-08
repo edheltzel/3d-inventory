@@ -77,6 +77,7 @@ interface FilamentFormModalProps {
   onClose: () => void;
   onRetakePhoto: () => void;
   onSaved: (filament: Filament, isEdit: boolean, putAway: string[], deleted: string | null) => void;
+  onSaveFailed: () => void;
 }
 
 export function FilamentFormModal({
@@ -92,6 +93,7 @@ export function FilamentFormModal({
   onClose,
   onRetakePhoto,
   onSaved,
+  onSaveFailed,
 }: FilamentFormModalProps) {
   const [brand, setBrand] = useState('');
   const [colorName, setColorName] = useState('');
@@ -369,6 +371,7 @@ export function FilamentFormModal({
       onSaved(saved, Boolean(editingFilament), putAwayNames, retiringName);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save filament');
+      onSaveFailed();
     } finally {
       setSaving(false);
     }

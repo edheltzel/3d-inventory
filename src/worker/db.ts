@@ -18,7 +18,7 @@ const MOVED_MESSAGE = 'That spool has moved since you loaded it. Refresh and try
 const GUARD_MESSAGES = {
   stale: STALE_MESSAGE,
   moved: MOVED_MESSAGE,
-  crowded: 'Another spool went on that printer since you opened this. Refresh and try again.',
+  crowded: 'The spools on that printer changed since you opened this. Check the update and save again.',
 } as const;
 type GuardReason = keyof typeof GUARD_MESSAGES;
 import {
@@ -433,10 +433,13 @@ export class D1InventoryStore {
         ? [
             this.guardStatement(
               'crowded',
-              'EXISTS (SELECT 1 FROM filaments WHERE printer_id = ? AND id != ? AND id NOT IN (SELECT value FROM json_each(?)))',
+              `EXISTS (SELECT 1 FROM filaments WHERE printer_id = ? AND id != ? AND id NOT IN (SELECT value FROM json_each(?)))
+               OR EXISTS (SELECT 1 FROM json_each(?) WHERE value NOT IN (SELECT id FROM filaments WHERE printer_id = ?))`,
               printerId,
               keepId,
-              JSON.stringify(input.expectedPrinterSpoolIds)
+              JSON.stringify(input.expectedPrinterSpoolIds),
+              JSON.stringify(input.expectedPrinterSpoolIds),
+              printerId
             ),
           ]
         : [];

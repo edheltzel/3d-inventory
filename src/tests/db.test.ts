@@ -270,16 +270,27 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
 
     await expect(store.updateFilament(incoming.id, {
       printerId: printer.id, printerLoad: 'swap', expectedPrinterSpoolIds: [previewed.id],
-    })).rejects.toThrow('Another spool went on that printer');
+    })).rejects.toThrow('The spools on that printer changed');
     expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id).sort()).toEqual([previewed.id, unseen.id].sort());
     expect((await store.getFilamentById(incoming.id))?.printerId).toBeNull();
 
     await expect(store.createFilament({
       brand: 'Bambu', colorName: 'Fresh', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, printerLoad: 'swap', expectedPrinterSpoolIds: [unseen.id],
-    })).rejects.toThrow('Another spool went on that printer');
+    })).rejects.toThrow('The spools on that printer changed');
+
+    const shelf = await store.ensureLocationPath('Workshop / Shelf 2');
+    await expect(store.updateFilament(incoming.id, {
+      printerId: printer.id, printerLoad: 'swap', expectedPrinterSpoolIds: [previewed.id, unseen.id, shelf?.id ?? ''],
+    })).rejects.toThrow('The spools on that printer changed');
+    await store.updateFilament(unseen.id, { printerId: null, locationId: shelf?.id });
+    await expect(store.updateFilament(incoming.id, {
+      printerId: printer.id, printerLoad: 'swap', expectedPrinterSpoolIds: [previewed.id, unseen.id],
+    })).rejects.toThrow('The spools on that printer changed');
+    expect(await store.getFilamentById(unseen.id)).toMatchObject({ printerId: null, locationId: shelf?.id });
+    expect((await store.getFilamentById(previewed.id))?.printerId).toBe(printer.id);
 
     const swapped = await store.updateFilament(incoming.id, {
-      printerId: printer.id, printerLoad: 'swap', expectedPrinterSpoolIds: [previewed.id, unseen.id],
+      printerId: printer.id, printerLoad: 'swap', expectedPrinterSpoolIds: [previewed.id],
     });
     expect(swapped?.printerId).toBe(printer.id);
     expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id)).toEqual([incoming.id]);

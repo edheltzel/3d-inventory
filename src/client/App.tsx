@@ -364,6 +364,7 @@ export function App() {
           setFilamentFormOpen(false);
           setCameraMode('filament');
         }}
+        onSaveFailed={() => void api.listPrinters().then(setPrinters, () => undefined)}
         onSaved={(saved, isEdit, putAway, deleted) => {
           setFormLocationId('');
           setFilamentFormOpen(false);
