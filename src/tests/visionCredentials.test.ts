@@ -35,7 +35,7 @@ beforeAll(async () => {
 
 afterAll(() => { for (const close of closeEnvs) close(); });
 
-function fixture() {
+function fixture({ redirectValidation = false } = {}) {
   const { env, close } = createTestWorkerEnv({
     ACCESS_AUD: AUD,
     ACCESS_TEAM_DOMAIN: TEAM,
@@ -46,17 +46,10 @@ function fixture() {
   });
   closeEnvs.push(close);
   const providerRequests: Array<{ url: string; key: string | null }> = [];
-  const stored = new Map<string, string>();
-  env.CACHE = {
-    async get(key) { return JSON.parse(stored.get(key) ?? 'null') as unknown; },
-    async put(key, value, options) {
-      expect(options?.expirationTtl).toBe(600);
-      stored.set(key, value);
-    },
-    async delete(key) { stored.delete(key); },
-  };
+
   let rejectVision = false;
   const exchange = vi.fn(async (_init: RequestInit | undefined) => Response.json({ key: ROUTER_KEY }));
+  const validationRedirectModes: Array<RequestInit['redirect']> = [];
   const fetchFn: typeof fetch = async (input, init) => {
     const url = String(input);
     if (url === `https://${TEAM}/cdn-cgi/access/certs`) return Response.json(jwks);
@@ -65,6 +58,8 @@ function fixture() {
     const key = headers.get('authorization') ?? headers.get('x-api-key');
     providerRequests.push({ url, key });
     if (url.endsWith('/models') || url.includes('/models?')) {
+      validationRedirectModes.push(init?.redirect);
+      if (redirectValidation) return Response.redirect('https://redirected-provider.test/models', 307);
       return key?.includes('rejected') ? new Response(USER_KEY, { status: 401 }) : Response.json({ data: [] });
     }
     if (rejectVision) throw Error(`Untrusted provider error for ${USER_KEY}`);
@@ -85,7 +80,7 @@ function fixture() {
   function photo(assertion: string | null = alice) {
     return request('/api/vision/analyze-filament', assertion, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imageDataUrl: PHOTO }) });
   }
-  return { env, app, request, save, photo, providerRequests, exchange, stored, breakVision: () => { rejectVision = true; } };
+  return { env, app, request, save, photo, providerRequests, validationRedirectModes, exchange, breakVision: () => { rejectVision = true; } };
 }
 
 describe('vision credentials', () => {
@@ -138,6 +133,18 @@ describe('vision credentials', () => {
     expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'user', visionProvider: 'openai' });
     expect((await f.request(`${PATH}/openai`, alice, { method: 'DELETE' })).status).toBe(200);
     expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [], visionSource: 'server' });
+  });
+
+  it.each([
+    ['openai', 'https://api.openai.com/v1/models'],
+    ['anthropic', 'https://api.anthropic.com/v1/models?limit=1'],
+  ])('rejects a redirect during %s key validation without saving the key', async (provider, validationUrl) => {
+    const f = fixture({ redirectValidation: true });
+    const refused = await f.save(alice, { provider });
+    expect(refused.status).toBe(502);
+    expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [] });
+    expect(f.validationRedirectModes).toEqual(['manual']);
+    expect(f.providerRequests.map(({ url }) => url)).toEqual([validationUrl]);
   });
 
   it('uses a personal key only at its provider, otherwise the server key, then local color', async () => {
@@ -220,6 +227,20 @@ describe('vision credentials', () => {
     }
   });
 
+  it('reports a saved key as inactive after rotation without removing it', async () => {
+    const f = fixture();
+    expect((await f.save()).status).toBe(200);
+    f.env.CREDENTIALS_KEK = btoa('b'.repeat(32));
+    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'fallback', visionConfigured: false, savedVisionKeyUnreadable: true });
+    expect(await (await f.request(PATH)).json()).toMatchObject({
+      visionSource: 'fallback',
+      serverConfigured: true,
+      credentials: [{ provider: 'openai', active: false }],
+    });
+    expect((await f.request(`${PATH}/openai`, alice, { method: 'DELETE' })).status).toBe(200);
+    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'server' });
+  });
+
   it('limits signed-in photo requests before they reach a billable provider', async () => {
     const f = fixture();
     const original = Date.now;
@@ -259,5 +280,104 @@ describe('vision credentials', () => {
     expect(f.exchange).toHaveBeenCalledOnce();
     expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'user', provider: 'openrouter' });
     expect(f.providerRequests.at(-1)).toEqual({ url: 'https://openrouter.ai/api/v1/chat/completions', key: `Bearer ${ROUTER_KEY}` });
+  });
+});
+
+describe('usage metadata failures', () => {
+  it('keeps completed analysis and color fallback responses when credential metadata writes fail', async () => {
+    const f = fixture();
+    expect((await f.save()).status).toBe(200);
+    const prepare = f.env.DB.prepare.bind(f.env.DB);
+    let metadataWrites = 0;
+    f.env.DB.prepare = ((sql: string) => {
+      const statement = prepare(sql);
+      if (!sql.startsWith('UPDATE user_vision_credentials')) return statement;
+      return {
+        ...statement,
+        bind(...values: unknown[]) {
+          const bound = statement.bind(...values);
+          return {
+            ...bound,
+            async run() {
+              metadataWrites++;
+              throw new Error('usage metadata unavailable');
+            },
+          };
+        },
+      };
+    }) as D1Database['prepare'];
+    const completed = await f.photo();
+    expect(completed.status).toBe(200);
+    expect(await completed.json()).toMatchObject({ visionSource: 'user', provider: 'openai' });
+    expect(metadataWrites).toBe(1);
+    f.env.CREDENTIALS_KEK = btoa('b'.repeat(32));
+    const fallback = await f.photo();
+    expect(fallback.status).toBe(200);
+    expect(await fallback.json()).toMatchObject({ visionSource: 'fallback', provider: 'local_color' });
+    expect(metadataWrites).toBe(2);
+  });
+});
+
+describe('OpenRouter callback claim', () => {
+  it('lets only one of two concurrent callbacks with the same state exchange the code', async () => {
+    const f = fixture();
+    const started = await f.request(OPENROUTER_START_PATH);
+    const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+    const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+    const callback = `${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`;
+    const outcomes = await Promise.all([
+      f.request(callback, alice, { headers: { cookie } }),
+      f.request(callback, alice, { headers: { cookie } }),
+    ]);
+    expect(f.exchange).toHaveBeenCalledOnce();
+    expect(outcomes.map((response) => response.headers.get('Location')).sort()).toEqual([
+      '/?vision=connected',
+      '/?vision=expired',
+    ]);
+    expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'user', provider: 'openrouter' });
+  });
+});
+
+describe('OpenRouter callback expiry', () => {
+  it('refuses a callback after the ten minute attempt window without exchanging the code', async () => {
+    const f = fixture();
+    const started = await f.request(OPENROUTER_START_PATH);
+    const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+    const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 600_001);
+    try {
+      const late = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, alice, { headers: { cookie } });
+      expect(late.headers.get('Location')).toBe('/?vision=expired');
+      expect(f.exchange).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  });
+});
+
+describe('OpenRouter attempt storage', () => {
+  it('keeps no readable verifier at rest and sweeps abandoned attempts when a callback is claimed', async () => {
+    const f = fixture();
+    const assertion = await token('alice', { exp: '1h' });
+    const attempts = async () => (await f.env.DB.prepare('SELECT * FROM vision_oauth_attempts').all()).results;
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      await f.request(OPENROUTER_START_PATH, assertion);
+      now.mockReturnValue(start + 300_000);
+      const started = await f.request(OPENROUTER_START_PATH, assertion);
+      const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+      const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+      const atRest = JSON.stringify(await attempts());
+      now.mockReturnValue(start + 600_001);
+      const complete = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, assertion, { headers: { cookie } });
+      expect(complete.headers.get('Location')).toBe('/?vision=connected');
+      const { code_verifier: verifier } = JSON.parse(String(f.exchange.mock.calls[0]?.[0]?.body)) as { code_verifier: string };
+      expect(verifier).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+      expect(atRest).not.toContain(verifier);
+      expect(await attempts()).toEqual([]);
+    } finally {
+      now.mockRestore();
+    }
   });
 });

@@ -23,10 +23,11 @@ import { PrinterList } from './components/PrinterList';
 import { SpoolQrModal } from './components/SpoolQrModal';
 
 import { WorkshopNavigation } from './components/WorkshopNavigation';
-import { VisionSettingsSheet, visionSettingsEnabled } from './components/VisionSettingsSheet';
 import { toast } from 'sonner';
 import { Toaster } from './components/ui/sonner';
 import { useConfirm } from './components/ui/useConfirm';
+import { VisionSettingsSheet, visionSettingsEnabled } from "./components/VisionSettingsSheet";
+import { consumeVisionRedirectOutcome, getVisionSettingsCallback } from "./lib/vision-redirect";
 
 export function App() {
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -43,16 +44,20 @@ export function App() {
     visionProvider: 'fallback',
     visionSource: 'fallback',
   });
-  const [visionOutcome, setVisionOutcome] = useState(() => visionSettingsEnabled ? new URLSearchParams(window.location.search).get('vision') : null);
-  const [visionOpen, setVisionOpen] = useState(Boolean(visionOutcome));
+  const [visionCallback, setVisionCallback] = useState(() => visionSettingsEnabled
+    ? getVisionSettingsCallback(new URL(window.location.href))
+    : { open: false, outcome: null });
+  const visionOutcome = visionCallback.outcome;
+  const [visionOpen, setVisionOpen] = useState(visionCallback.open);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!visionOutcome) return;
+    if (!visionSettingsEnabled) return;
     const url = new URL(window.location.href);
-    url.searchParams.delete('vision');
+    if (!url.searchParams.has('vision')) return;
+    consumeVisionRedirectOutcome(url);
     window.history.replaceState(window.history.state, '', url);
-  }, [visionOutcome]);
+  }, []);
   const [seedingSample, setSeedingSample] = useState(false);
 
   // Camera modal state
@@ -406,7 +411,7 @@ export function App() {
       />
 
       {visionSettingsEnabled && visionOpen && <VisionSettingsSheet redirectOutcome={visionOutcome}
-        onConfigChange={setConfigStatus} onClose={() => { setVisionOpen(false); setVisionOutcome(null); }} />}
+        onConfigChange={setConfigStatus} onClose={() => { setVisionOpen(false); setVisionCallback({ open: false, outcome: null }); }} />}
       <Toaster />
       {confirmDialog}
     </div>

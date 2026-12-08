@@ -9,6 +9,7 @@ import { Field, FieldLabel } from './ui/field';
 import { Input } from './ui/input';
 import { NativeSelect, NativeSelectOption } from './ui/native-select';
 import { Sheet, SheetDescription, SheetHeader, SheetTitle } from './ui/sheet';
+import { isVisionRedirectOutcome, type VisionRedirectOutcome } from "../lib/vision-redirect";
 
 export const visionSettingsEnabled = !IS_DEMO;
 
@@ -24,7 +25,7 @@ const providerLabels: Record<VisionCredentialProvider, string> = {
   openrouter: 'OpenRouter',
 };
 
-const redirectMessages: Record<string, string> = {
+const redirectMessages: Record<VisionRedirectOutcome, string> = {
   connected: 'OpenRouter is connected. Photo analysis uses your OpenRouter credits.',
   expired: 'The connection expired or this is a different browser. Try connecting again.',
   denied: 'OpenRouter was not connected.',
@@ -32,7 +33,7 @@ const redirectMessages: Record<string, string> = {
 };
 
 interface VisionSettingsSheetProps {
-  redirectOutcome: string | null;
+  redirectOutcome: VisionRedirectOutcome | null;
   onClose: () => void;
   onConfigChange: (status: ConfigStatus) => void;
 }
@@ -46,7 +47,7 @@ export function VisionSettingsSheet({ redirectOutcome, onClose, onConfigChange }
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState(() => redirectOutcome ? redirectMessages[redirectOutcome] ?? null : null);
+  const [message, setMessage] = useState(() => isVisionRedirectOutcome(redirectOutcome) ? redirectMessages[redirectOutcome] : null);
 
   const applySettings = (data: VisionSettings, status: ConfigStatus) => {
     setSettings(data);
