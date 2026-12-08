@@ -176,6 +176,8 @@ async function loadGtinIndex(
   return index;
 }
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 async function readJsonBody(request: Request): Promise<unknown> {
   try {
     return await request.json();
@@ -187,6 +189,15 @@ async function readJsonBody(request: Request): Promise<unknown> {
 export function createWorkerApp(options: WorkerAppOptions = {}) {
   const fetchFn = options.fetchFn ?? fetch;
   const app = new Hono<{ Bindings: WorkerEnv }>();
+
+  app.use('/api/*', async (c, next) => {
+    if (SAFE_METHODS.has(c.req.method)) return next();
+    const fetchSite = c.req.header('sec-fetch-site');
+    const origin = c.req.header('origin');
+    const crossSite = fetchSite ? fetchSite !== 'same-origin' : Boolean(origin) && origin !== new URL(c.req.url).origin;
+    if (crossSite) return c.json({ error: 'Cross-site requests are not allowed.' }, 403);
+    return next();
+  });
 
   const safeConfigStatus = async (c: Context<{ Bindings: WorkerEnv }>) => {
     try {

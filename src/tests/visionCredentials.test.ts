@@ -649,6 +649,7 @@ describe('pasted OpenRouter and xAI keys', () => {
     expect(result).toMatchObject({ provider: 'xai', detected: { brand: 'Elegoo', material: 'PETG' } });
     expect(sent).toMatchObject({
       model: 'grok-4.7',
+      store: false,
       instructions: expect.stringContaining('Return ONLY a JSON object'),
       input: [{ role: 'user', content: [{ type: 'input_image', image_url: PHOTO }, { type: 'input_text' }] }],
     });
@@ -673,17 +674,19 @@ describe('account', () => {
     const f = fixture();
     const signedIn = await f.request('/api/me');
     expect(signedIn.headers.get('cache-control')).toBe('no-store');
-    expect(await signedIn.json()).toEqual({ signedIn: true, email: EMAIL, via: 'access', localHost: false });
-    expect(await (await f.request('/api/me', null)).json()).toEqual({ signedIn: false, email: null, via: null, localHost: false });
+    expect(await signedIn.json()).toEqual({ signedIn: true, email: EMAIL, via: 'access', localHost: false, signInAvailable: true });
+    expect(await (await f.request('/api/me', null)).json()).toEqual({ signedIn: false, email: null, via: null, localHost: false, signInAvailable: true });
+    f.env.ACCESS_AUD = undefined;
+    expect(await (await f.request('/api/me', null)).json()).toMatchObject({ signedIn: false, signInAvailable: false });
   });
 
   it('marks the local dev user and local hosts', async () => {
     const f = fixture();
     f.env.ACCESS_DEV_USER = 'dev@layerhouse.test';
     const local = await f.app.request('http://127.0.0.1:5180/api/me', {}, f.env);
-    expect(await local.json()).toEqual({ signedIn: true, email: 'dev@layerhouse.test', via: 'local-dev', localHost: true });
+    expect(await local.json()).toMatchObject({ signedIn: true, email: 'dev@layerhouse.test', via: 'local-dev', localHost: true });
     f.env.ACCESS_DEV_USER = undefined;
-    expect(await (await f.app.request('http://127.0.0.1:5180/api/me', {}, f.env)).json()).toEqual({ signedIn: false, email: null, via: null, localHost: true });
+    expect(await (await f.app.request('http://127.0.0.1:5180/api/me', {}, f.env)).json()).toMatchObject({ signedIn: false, email: null, via: null, localHost: true });
   });
 
   it('sends sign-in back to the app so Cloudflare Access can prompt on the way', async () => {
@@ -692,5 +695,38 @@ describe('account', () => {
     expect(response.status).toBe(302);
     expect(response.headers.get('location')).toBe('/');
     expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+});
+
+describe('cross-site writes', () => {
+  it.each([
+    ['a cross-site fetch', { 'Sec-Fetch-Site': 'cross-site', Origin: 'https://evil.test' }],
+    ['a same-site sibling', { 'Sec-Fetch-Site': 'same-site', Origin: 'https://other.layerhouse.test' }],
+    ['a foreign Origin without fetch metadata', { Origin: 'https://evil.test' }],
+  ])('refuses %s before it can spend a saved key', async (_name, headers) => {
+    const f = fixture();
+    expect((await f.save(alice, { provider: 'openai', apiKey: 'sk-user-key-1234' })).status).toBe(200);
+    const calls = f.providerRequests.length;
+    const response = await f.request('/api/vision/analyze-filament', alice, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ imageDataUrl: PHOTO }),
+    });
+    expect(response.status).toBe(403);
+    expect(f.providerRequests.length).toBe(calls);
+    const removal = await f.request(`${PATH}/openai`, alice, { method: 'DELETE', headers });
+    expect(removal.status).toBe(403);
+    expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [{ provider: 'openai' }] });
+  });
+
+  it('allows same-origin writes', async () => {
+    const f = fixture();
+    expect((await f.save(alice, { provider: 'openai', apiKey: 'sk-user-key-1234' })).status).toBe(200);
+    const response = await f.request('/api/vision/analyze-filament', alice, {
+      method: 'POST',
+      headers: { 'Sec-Fetch-Site': 'same-origin', Origin: HOST, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ imageDataUrl: PHOTO }),
+    });
+    expect(response.status).toBe(200);
   });
 });
