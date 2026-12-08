@@ -360,7 +360,7 @@ export function App() {
           setFilamentFormOpen(false);
           setCameraMode('filament');
         }}
-        onSaved={(saved, isEdit, putAway) => {
+        onSaved={(saved, isEdit, putAway, deleted) => {
           setFormLocationId('');
           setFilamentFormOpen(false);
           setEditingFilament(null);
@@ -370,7 +370,8 @@ export function App() {
           const message = isEdit
             ? `Updated ${saved.brand} ${saved.colorName}`
             : `Added ${saved.brand} ${saved.colorName} (${saved.material})`;
-          showToast(putAway.length ? `${message}. Moved ${putAway.join(', ')} to ${locationPathFor(locations, PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME}.` : message);
+          const moved = putAway.length ? ` Moved ${putAway.join(', ')} to ${locationPathFor(locations, PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME}.` : '';
+          showToast(`${message}.${moved}${deleted ? ` Deleted ${deleted}.` : ''}`);
         }}
       />
 

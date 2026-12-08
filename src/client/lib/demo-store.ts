@@ -105,7 +105,7 @@ export class DemoInventory {
     const colorHex = normalizeHexColor(input.colorHex, '#6B7280');
     const freshWeightG = Math.max(0, Math.round(input.freshWeightG ?? 1000));
     const resolved = this.resolveFilamentLocation(input.location, input.locationId, printerId);
-    if (printerId && input.printerLoad !== 'add') this.putAwayFrom(printerId, id, now);
+    this.unload(printerId, null, id, input, now);
     const filament: Filament = {
       id,
       brand: input.brand.trim() || 'Generic',
@@ -149,7 +149,7 @@ export class DemoInventory {
     const locationChanged =
       resolved.location !== existing.location || resolved.locationId !== existing.locationId || printerId !== existing.printerId;
     const now = this.stamp();
-    if (printerId && printerId !== existing.printerId && patch.printerLoad !== 'add') this.putAwayFrom(printerId, id, now);
+    this.unload(printerId, existing.printerId, id, patch, now);
     Object.assign(existing, {
       brand: patch.brand !== undefined ? patch.brand.trim() || 'Generic' : existing.brand,
       colorName: patch.colorName !== undefined ? patch.colorName.trim() || 'Unknown Color' : existing.colorName,
@@ -171,6 +171,26 @@ export class DemoInventory {
       updatedAt: now,
     } satisfies Partial<Filament>);
     return { ...existing };
+  }
+
+  private unload(
+    printerId: string | null,
+    previousPrinterId: string | null,
+    keepId: string,
+    input: Pick<FilamentInput, 'printerLoad' | 'retireFilamentId'>,
+    now: string
+  ): void {
+    const retireId = input.retireFilamentId ?? null;
+    const swapping = Boolean(printerId) && printerId !== previousPrinterId && input.printerLoad !== 'add';
+    if (retireId && (!swapping || retireId === keepId)) {
+      throw new DemoError('Only a spool coming off the printer can be deleted.');
+    }
+    if (retireId && !this.state.filaments.some((f) => f.id === retireId && f.printerId === printerId)) {
+      throw new DemoError('That spool is no longer on this printer. Refresh and try again.');
+    }
+    if (!swapping || !printerId) return;
+    if (retireId) this.state.filaments = this.state.filaments.filter((f) => f.id !== retireId);
+    this.putAwayFrom(printerId, keepId, now);
   }
 
   private putAwayFrom(printerId: string, keepId: string, now: string): void {

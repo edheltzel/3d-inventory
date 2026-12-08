@@ -34,6 +34,7 @@ import {
 import type { BarcodeMatch } from '../../shared/barcode';
 import { api } from '../lib/api';
 import { Checkbox } from './ui/checkbox';
+import { useConfirm } from './ui/useConfirm';
 import { Sheet } from './ui/sheet';
 import { formatWeight, isLowStock, remainingFraction } from '../lib/format';
 import { LocationManager } from './LocationManager';
@@ -73,7 +74,7 @@ interface FilamentFormModalProps {
   onLocationToast: (message: string) => void;
   onClose: () => void;
   onRetakePhoto: () => void;
-  onSaved: (filament: Filament, isEdit: boolean, putAway: string[]) => void;
+  onSaved: (filament: Filament, isEdit: boolean, putAway: string[], deleted: string | null) => void;
 }
 
 export function FilamentFormModal({
@@ -104,6 +105,8 @@ export function FilamentFormModal({
   const [locationId, setLocationId] = useState<string>('');
   const [printerId, setPrinterId] = useState<string>('');
   const [loadAsAdditional, setLoadAsAdditional] = useState(false);
+  const [retireId, setRetireId] = useState('');
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [notes, setNotes] = useState('');
   const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(null);
   const [pendingPhotoDataUrl, setPendingPhotoDataUrl] = useState<string | null>(null);
@@ -130,6 +133,7 @@ export function FilamentFormModal({
     if (!open) return;
     setError(null);
     setLoadAsAdditional(false);
+    setRetireId('');
 
     if (editingFilament) {
       const putAwayTarget =
@@ -275,7 +279,9 @@ export function FilamentFormModal({
       ? selectedPrinter.mountedFilaments.filter((f) => f.id !== editingFilament?.id)
       : [];
   const otherMountedNames = otherMountedOnPrinter.map((f) => `${f.brand} ${f.colorName}`);
-  const putAwayNames = loadAsAdditional ? [] : otherMountedNames;
+  const retiring = loadAsAdditional ? undefined : otherMountedOnPrinter.find((f) => f.id === retireId);
+  const retiringName = retiring ? `${retiring.brand} ${retiring.colorName}` : null;
+  const putAwayNames = loadAsAdditional ? [] : otherMountedNames.filter((name) => name !== retiringName);
   const putAwayPath = locationPathFor(locations, PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME;
   const puttingAway = Boolean(editingFilament && isAwaitingPutAway(editingFilament)) && locationMode === 'storage' && locationId !== PUT_AWAY_LOCATION_ID;
 
@@ -308,6 +314,14 @@ export function FilamentFormModal({
       return;
     }
 
+    if (retiring && !(await confirm(
+      'Delete the used-up spool?',
+      `${retiringName} (${retiring.material}) comes off ${selectedPrinter?.name} and is removed from your inventory instead of moving to ${putAwayPath}.`,
+      'Delete and save'
+    ))) {
+      return;
+    }
+
     setSaving(true);
     try {
       let finalPhotoUrl = existingPhotoUrl;
@@ -334,6 +348,7 @@ export function FilamentFormModal({
         locationId: locationMode === 'storage' && chosen ? chosen.id : null,
         printerId: locationMode === 'printer' && selectedPrinter ? selectedPrinter.id : null,
         printerLoad: otherMountedOnPrinter.length && loadAsAdditional ? 'add' : 'swap',
+        retireFilamentId: retiring?.id ?? null,
         photoUrl: finalPhotoUrl,
         notes: notes.trim(),
         source,
@@ -344,7 +359,7 @@ export function FilamentFormModal({
         ? await api.updateFilament(editingFilament.id, payload)
         : await api.createFilament(payload);
 
-      onSaved(saved, Boolean(editingFilament), putAwayNames);
+      onSaved(saved, Boolean(editingFilament), putAwayNames, retiringName);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save filament');
     } finally {
@@ -663,6 +678,7 @@ export function FilamentFormModal({
                     onChange={(e) => {
                       setPrinterId(e.target.value);
                       setLoadAsAdditional(false);
+                      setRetireId('');
                     }}
                     className="w-full" selectClassName="px-3.5 py-2.5 text-sm"
                   >
@@ -683,14 +699,26 @@ export function FilamentFormModal({
                           </span>
                         </p>
                       ) : (
-                        <p className="flex items-start gap-2">
-                          <ArrowRightLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
-                          <span>
-                            Saving takes <strong>{otherMountedNames.join(', ')}</strong> off{' '}
-                            <strong>{selectedPrinter?.name}</strong> and moves {otherMountedNames.length === 1 ? 'it' : 'them'} to{' '}
-                            <strong>{putAwayPath}</strong>.
-                          </span>
-                        </p>
+                        <>
+                          <p className="flex items-start gap-2">
+                            <ArrowRightLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
+                            <span>
+                              Saving takes <strong>{otherMountedNames.join(', ')}</strong> off <strong>{selectedPrinter?.name}</strong>.{' '}
+                              {putAwayNames.length > 0 && <>{putAwayNames.join(', ')} {putAwayNames.length === 1 ? 'moves' : 'move'} to <strong>{putAwayPath}</strong>.{' '}</>}
+                              {retiringName && <>{retiringName} is deleted.</>}
+                            </span>
+                          </p>
+                          {otherMountedOnPrinter.map((f) => (
+                            <Checkbox
+                              key={f.id}
+                              isSelected={retireId === f.id}
+                              onChange={(selected) => setRetireId(selected ? f.id : '')}
+                              className="text-xs"
+                            >
+                              {f.brand} {f.colorName} is used up. Delete it instead
+                            </Checkbox>
+                          ))}
+                        </>
                       )}
                       <Checkbox isSelected={loadAsAdditional} onChange={setLoadAsAdditional} className="text-xs">
                         Load as an additional spool instead (AMS or MMU)
@@ -804,6 +832,7 @@ export function FilamentFormModal({
           </div>
         </form>
       </div>
+      {confirmDialog}
     </Sheet>
   );
 }

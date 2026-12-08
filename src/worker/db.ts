@@ -11,6 +11,7 @@ import {
 } from '../shared/locations';
 
 export class LocationError extends Error {}
+export class SpoolSwapError extends Error {}
 import {
   type Filament,
   type FilamentInput,
@@ -268,9 +269,7 @@ export class D1InventoryStore {
     const locationConfirmedAt = new Date().toISOString();
     const source: FilamentSource = input.source ?? 'manual';
     const sourcedJson = input.sourced ? JSON.stringify(input.sourced) : null;
-    const putAway = printerId && input.printerLoad !== 'add'
-      ? await this.putAwayStatements(printerId, id, now)
-      : [];
+    const putAway = await this.unloadStatements(printerId, null, id, input, now);
 
     await this.db.batch([
       ...putAway,
@@ -353,9 +352,7 @@ export class D1InventoryStore {
     // Preserve sourced metadata — user edits never overwrite sourced_json
     const sourcedJson = existing.sourced ? JSON.stringify(existing.sourced) : null;
     const lastLocationId = nextLastLocationId(existing.locationId, locationId, existing.lastLocationId);
-    const putAway = printerId && printerId !== existing.printerId && patch.printerLoad !== 'add'
-      ? await this.putAwayStatements(printerId, id, now)
-      : [];
+    const putAway = await this.unloadStatements(printerId, existing.printerId, id, patch, now);
 
     await this.db.batch([
       ...putAway,
@@ -392,6 +389,29 @@ export class D1InventoryStore {
     ]);
 
     return this.getFilamentById(id);
+  }
+
+  private async unloadStatements(
+    printerId: string | null,
+    previousPrinterId: string | null,
+    keepId: string,
+    input: Pick<FilamentInput, 'printerLoad' | 'retireFilamentId'>,
+    now: string
+  ): Promise<D1PreparedStatement[]> {
+    const retireId = input.retireFilamentId ?? null;
+    const swapping = Boolean(printerId) && printerId !== previousPrinterId && input.printerLoad !== 'add';
+    if (!retireId) return swapping && printerId ? this.putAwayStatements(printerId, keepId, now) : [];
+    if (!swapping || !printerId || retireId === keepId) {
+      throw new SpoolSwapError('Only a spool coming off the printer can be deleted.');
+    }
+    const retiring = await this.getFilamentById(retireId);
+    if (retiring?.printerId !== printerId) {
+      throw new SpoolSwapError('That spool is no longer on this printer. Refresh and try again.');
+    }
+    return [
+      this.db.prepare('DELETE FROM filaments WHERE id = ? AND printer_id = ?').bind(retireId, printerId),
+      ...(await this.putAwayStatements(printerId, keepId, now)),
+    ];
   }
 
   private async putAwayStatements(printerId: string, keepId: string, now: string): Promise<D1PreparedStatement[]> {

@@ -52,6 +52,22 @@ describe('browser-only demo', () => {
     expect((await api.listLocations()).filter((l) => l.id === PUT_AWAY_LOCATION_ID)).toHaveLength(1);
   });
 
+  it('deletes only the selected used-up spool on swap and rejects a stale selection', async () => {
+    const { api } = createDemoClient(memoryBackend());
+    const printer = await api.createPrinter({ name: 'Retire printer', model: '', brand: '' });
+    const usedUp = await api.createFilament({ ...spool, colorName: 'Empty', printerId: printer.id });
+    const other = await api.createFilament({ ...spool, colorName: 'Other', printerId: printer.id, printerLoad: 'add' });
+    const incoming = await api.createFilament({ ...spool, colorName: 'Fresh' });
+    const bystander = await api.createFilament({ ...spool, colorName: 'Bystander' });
+
+    await expect(api.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: bystander.id })).rejects.toThrow('no longer on this printer');
+    await api.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: usedUp.id });
+    const ids = (await api.listFilaments()).map((f) => f.id);
+    expect(ids).not.toContain(usedUp.id);
+    expect(ids).toEqual(expect.arrayContaining([incoming.id, other.id, bystander.id]));
+    expect((await api.listFilaments({ search: 'Other' }))[0]).toMatchObject({ locationId: PUT_AWAY_LOCATION_ID });
+  });
+
   it('keeps the 20% low-stock boundary after saving weights', async () => {
     const { api } = createDemoClient(memoryBackend());
     const filament = await api.createFilament({ ...spool, freshWeightG: 1000, remainingWeightG: 201 });

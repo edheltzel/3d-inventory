@@ -106,7 +106,7 @@ Each section and spool has its own link (`#/filaments`, `#/filaments/<id>`, `#/l
 - Both views: an accordion tree, and a location QR per location. There is no floor-plan map.
 - Each location has a page with its spool count, the spools inside it and its sublocations, and Add spool here. Scan a location label in the app to open its page. Open its link directly to start a spool with that location selected.
 
-**Printers are locations.** Relocating a spool to a printer does **not** decrement inventory. Putting a spool on an occupied printer **swaps** it: the editor names the spool coming off, and saving moves that spool to the built-in **To put away** location in the same write. Tick "Load as an additional spool" for AMS or MMU printers to keep both. A spool in To put away shows **Needs a home**; one tap puts it back in the storage location it had before it went on the printer. Location validity uses a **fixed one-month** nudge.
+**Printers are locations.** Relocating a spool to a printer does **not** decrement inventory. Putting a spool on an occupied printer **swaps** it: the editor names the spool coming off, and saving moves that spool to the built-in **To put away** location in the same write. Tick "Load as an additional spool" for AMS or MMU printers to keep both, or tick "is used up. Delete it instead" on the outgoing spool to delete it after a confirm, in the same write. A spool in To put away shows **Needs a home**; one tap puts it back in the storage location it had before it went on the printer. Location validity uses a **fixed one-month** nudge.
 
 ### 3. Open Filament Database is opt-in enrichment
 
