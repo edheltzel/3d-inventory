@@ -23,7 +23,6 @@ export const OPENROUTER_CALLBACK_PATH = '/api/me/vision-credential/openrouter/ca
 const OPENROUTER_AUTH_URL = 'https://openrouter.ai/auth';
 const OPENROUTER_KEYS_URL = 'https://openrouter.ai/api/v1/auth/keys';
 const OAUTH_STATE_TTL_SECONDS = 600;
-const OAUTH_STATE_PREFIX = 'vision-oauth:openrouter:';
 const OAUTH_COOKIE = 'layerhouse_vision_oauth';
 const OAUTH_COOKIE_OPTIONS = { httpOnly: true, sameSite: 'Lax', path: OPENROUTER_CALLBACK_PATH } as const;
 
@@ -40,11 +39,6 @@ const PROVIDER_NAMES: Record<VisionCredentialProvider, string> = {
   anthropic: 'Anthropic',
   openrouter: 'OpenRouter',
 };
-
-interface PendingOAuth {
-  verifier: string;
-  userSub: string;
-}
 
 export interface UserVisionContext {
   identity: AccessIdentity | null;
@@ -198,14 +192,11 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
   app.get(OPENROUTER_START_PATH, async (c) => {
     const context = await loadUserVisionContext(c, fetchFn);
     if (!context.identity) return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
-    if (!context.kek || !c.env.CACHE) return c.json({ error: 'Key storage is not set up on this server.' }, 503);
+    if (!context.kek) return c.json({ error: 'Key storage is not set up on this server.' }, 503);
 
     const state = randomToken();
     const verifier = randomToken();
-    const pending: PendingOAuth = { verifier, userSub: context.identity.sub };
-    await c.env.CACHE.put(`${OAUTH_STATE_PREFIX}${state}`, JSON.stringify(pending), {
-      expirationTtl: OAUTH_STATE_TTL_SECONDS,
-    });
+    await context.store.beginOAuth(state, context.identity.sub, verifier, OAUTH_STATE_TTL_SECONDS);
 
     const authUrl = new URL(OPENROUTER_AUTH_URL);
     authUrl.searchParams.set('callback_url', new URL(OPENROUTER_CALLBACK_PATH, c.req.url).toString());
@@ -229,15 +220,15 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
     if (!state || !code) return settingsRedirect(c, 'denied');
     if (state !== browserState || !/^[a-zA-Z0-9_-]{43}$/.test(state)) return settingsRedirect(c, 'expired');
 
-    const key = `${OAUTH_STATE_PREFIX}${state}`;
-    const pending = (await c.env.CACHE?.get(key, 'json')) as PendingOAuth | null | undefined;
-    if (!pending?.verifier || !pending.userSub) return settingsRedirect(c, 'expired');
+    const owner = await new VisionCredentialStore(c.env.DB).oauthOwner(state);
+    if (!owner) return settingsRedirect(c, 'expired');
 
     const context = await loadUserVisionContext(c, fetchFn);
-    if (!context.identity || context.identity.sub !== pending.userSub || !context.kek) {
+    if (!context.identity || context.identity.sub !== owner || !context.kek) {
       return settingsRedirect(c, 'failed');
     }
-    await c.env.CACHE?.delete(key);
+    const verifier = await context.store.claimOAuth(state, owner);
+    if (!verifier) return settingsRedirect(c, 'expired');
     deleteCookie(c, OAUTH_COOKIE, OAUTH_COOKIE_OPTIONS);
 
     let apiKey: unknown;
@@ -247,7 +238,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
         redirect: 'manual',
         signal: AbortSignal.timeout(10_000),
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code, code_verifier: pending.verifier, code_challenge_method: 'S256' }),
+        body: JSON.stringify({ code, code_verifier: verifier, code_challenge_method: 'S256' }),
       });
       if (!response.ok) return settingsRedirect(c, 'failed');
       apiKey = ((await response.json()) as { key?: unknown }).key;

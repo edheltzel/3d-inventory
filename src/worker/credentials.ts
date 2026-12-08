@@ -216,4 +216,30 @@ export class VisionCredentialStore {
       .bind(new Date().toISOString(), error, userSub, credential.provider, credential.sealed.iv)
       .run();
   }
+
+    async beginOAuth(state: string, userSub: string, verifier: string, ttlSeconds: number): Promise<void> {
+        const now = Date.now();
+        await this.db.batch([
+          this.db.prepare('DELETE FROM vision_oauth_attempts WHERE expires_at <= ?').bind(now),
+          this.db
+            .prepare('INSERT INTO vision_oauth_attempts (state, user_sub, verifier, expires_at) VALUES (?, ?, ?, ?)')
+            .bind(state, userSub, verifier, now + ttlSeconds * 1000),
+        ]);
+      }
+
+    async oauthOwner(state: string): Promise<string | null> {
+        return this.db
+          .prepare('SELECT user_sub FROM vision_oauth_attempts WHERE state = ? AND expires_at > ?')
+          .bind(state, Date.now())
+          .first<string>('user_sub');
+      }
+
+    async claimOAuth(state: string, userSub: string): Promise<string | null> {
+        return this.db
+          .prepare(
+            'DELETE FROM vision_oauth_attempts WHERE state = ? AND user_sub = ? AND expires_at > ? RETURNING verifier'
+          )
+          .bind(state, userSub, Date.now())
+          .first<string>('verifier');
+      }
 }
