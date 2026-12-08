@@ -60,7 +60,9 @@ const filamentCreateSchema = z.object({
   sourced: z.record(z.unknown()).nullable().optional(),
 });
 
-const filamentUpdateSchema = filamentCreateSchema.partial();
+const filamentUpdateSchema = filamentCreateSchema.partial().extend({
+  expectedLocationId: z.string().trim().min(1).nullable().optional(),
+});
 
 const printerCreateSchema = z.object({
   name: z.string().trim().min(1, 'Printer name is required').max(120),

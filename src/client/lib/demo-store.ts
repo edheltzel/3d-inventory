@@ -136,6 +136,9 @@ export class DemoInventory {
   updateFilament(id: string, patch: Partial<FilamentInput>): Filament {
     const existing = this.state.filaments.find((f) => f.id === id);
     if (!existing) throw new DemoError('Filament not found');
+    if (patch.expectedLocationId && (existing.locationId !== patch.expectedLocationId || existing.printerId)) {
+      throw new DemoError('That spool has moved since you loaded it. Refresh and try again.');
+    }
     if (patch.printerId && !this.state.printers.some((p) => p.id === patch.printerId)) {
       throw new DemoError('Referenced printer does not exist');
     }

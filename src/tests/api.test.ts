@@ -292,6 +292,24 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
     });
   });
 
+  it('answers a stale put back with 409 and leaves the remounted spool alone', async () => {
+    const json = (method: string, body: unknown) => ({
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const { printer } = await (await app.request('/api/printers', json('POST', { name: 'Voron', brand: 'Voron', model: '2.4' }), env)).json() as { printer: { id: string } };
+    const spool = { colorHex: '#FF0000', material: 'PLA', brand: 'Acme' };
+    const { filament: loaded } = await (await app.request('/api/filaments', json('POST', { ...spool, colorName: 'Red', location: 'Garage / Rack' }), env)).json() as { filament: { id: string; locationId: string } };
+    await app.request('/api/filaments/' + loaded.id, json('PATCH', { printerId: printer.id }), env);
+    await app.request('/api/filaments', json('POST', { ...spool, colorName: 'Blue', printerId: printer.id }), env);
+    await app.request('/api/filaments/' + loaded.id, json('PATCH', { printerId: printer.id, printerLoad: 'add' }), env);
+
+    const stale = await app.request('/api/filaments/' + loaded.id, json('PATCH', { locationId: loaded.locationId, expectedLocationId: 'to-put-away' }), env);
+    expect(stale.status).toBe(409);
+    expect(await (await app.request('/api/filaments/' + loaded.id, {}, env)).json()).toMatchObject({ filament: { printerId: printer.id } });
+  });
+
   it('deletes only the selected used-up spool while mounting the incoming one, and rejects a stale selection', async () => {
     const json = (method: string, body: unknown) => ({
       method,

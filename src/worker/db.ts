@@ -12,6 +12,9 @@ import {
 
 export class LocationError extends Error {}
 export class SpoolSwapError extends Error {}
+
+const RETIRED_GONE = 'NOT EXISTS (SELECT 1 FROM filaments WHERE id = ?)';
+const MOVED_MESSAGE = 'That spool has moved since you loaded it. Refresh and try again.';
 import {
   type Filament,
   type FilamentInput,
@@ -269,6 +272,7 @@ export class D1InventoryStore {
     const locationConfirmedAt = new Date().toISOString();
     const source: FilamentSource = input.source ?? 'manual';
     const sourcedJson = input.sourced ? JSON.stringify(input.sourced) : null;
+    const retireId = input.retireFilamentId ?? null;
     const putAway = await this.unloadStatements(printerId, null, id, input, now);
 
     await this.db.batch([
@@ -280,7 +284,8 @@ export class D1InventoryStore {
             diameter_mm, fresh_weight_g, remaining_weight_g, quantity,
             location, location_id, location_confirmed_at, printer_id, photo_url, notes, source, sourced_json,
             created_at, updated_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+          WHERE ${RETIRED_GONE}`
         )
         .bind(
           id,
@@ -302,11 +307,15 @@ export class D1InventoryStore {
           source,
           sourcedJson,
           now,
-          now
+          now,
+          retireId
         ),
     ]);
 
     const created = await this.getFilamentById(id);
+    if (!created && retireId) {
+      throw new SpoolSwapError('That spool is no longer on this printer. Refresh and try again.');
+    }
     if (!created) {
       throw new Error('Failed to load newly created filament');
     }
@@ -352,9 +361,14 @@ export class D1InventoryStore {
     // Preserve sourced metadata — user edits never overwrite sourced_json
     const sourcedJson = existing.sourced ? JSON.stringify(existing.sourced) : null;
     const lastLocationId = nextLastLocationId(existing.locationId, locationId, existing.lastLocationId);
+    const expectedLocationId = patch.expectedLocationId ?? null;
+    if (expectedLocationId && (existing.locationId !== expectedLocationId || existing.printerId)) {
+      throw new SpoolSwapError(MOVED_MESSAGE);
+    }
+    const retireId = patch.retireFilamentId ?? null;
     const putAway = await this.unloadStatements(printerId, existing.printerId, id, patch, now);
 
-    await this.db.batch([
+    const results = await this.db.batch([
       ...putAway,
       this.db
         .prepare(
@@ -363,7 +377,8 @@ export class D1InventoryStore {
             diameter_mm = ?, fresh_weight_g = ?, remaining_weight_g = ?, quantity = ?,
             location = ?, location_id = ?, location_confirmed_at = ?, last_location_id = ?, printer_id = ?, photo_url = ?, notes = ?, sourced_json = ?,
             updated_at = ?
-          WHERE id = ?`
+          WHERE id = ? AND ${RETIRED_GONE}
+            AND (? IS NULL OR (location_id = ? AND printer_id IS NULL))`
         )
         .bind(
           brand,
@@ -384,10 +399,16 @@ export class D1InventoryStore {
           notes,
           sourcedJson,
           now,
-          id
+          id,
+          retireId,
+          expectedLocationId,
+          expectedLocationId
         ),
     ]);
 
+    if (!results.at(-1)?.meta.changes) {
+      throw new SpoolSwapError(retireId && (await this.getFilamentById(retireId)) ? 'That spool is no longer on this printer. Refresh and try again.' : MOVED_MESSAGE);
+    }
     return this.getFilamentById(id);
   }
 
@@ -400,7 +421,7 @@ export class D1InventoryStore {
   ): Promise<D1PreparedStatement[]> {
     const retireId = input.retireFilamentId ?? null;
     const swapping = Boolean(printerId) && printerId !== previousPrinterId && input.printerLoad !== 'add';
-    if (!retireId) return swapping && printerId ? this.putAwayStatements(printerId, keepId, now) : [];
+    if (!retireId) return swapping && printerId ? this.putAwayStatements(printerId, keepId, null, now) : [];
     if (!swapping || !printerId || retireId === keepId) {
       throw new SpoolSwapError('Only a spool coming off the printer can be deleted.');
     }
@@ -410,27 +431,32 @@ export class D1InventoryStore {
     }
     return [
       this.db.prepare('DELETE FROM filaments WHERE id = ? AND printer_id = ?').bind(retireId, printerId),
-      ...(await this.putAwayStatements(printerId, keepId, now)),
+      ...(await this.putAwayStatements(printerId, keepId, retireId, now)),
     ];
   }
 
-  private async putAwayStatements(printerId: string, keepId: string, now: string): Promise<D1PreparedStatement[]> {
+  private async putAwayStatements(
+    printerId: string,
+    keepId: string,
+    retireId: string | null,
+    now: string
+  ): Promise<D1PreparedStatement[]> {
     const path = locationPathFor(await this.readLocations(), PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME;
     return [
       this.db
         .prepare(
           `INSERT OR IGNORE INTO locations (id, parent_id, name, position, created_at)
            SELECT ?, NULL, ?, (SELECT COUNT(*) FROM locations WHERE parent_id IS NULL), ?
-           WHERE EXISTS (SELECT 1 FROM filaments WHERE printer_id = ? AND id != ?)`
+           WHERE EXISTS (SELECT 1 FROM filaments WHERE printer_id = ? AND id != ?) AND ${RETIRED_GONE}`
         )
-        .bind(PUT_AWAY_LOCATION_ID, PUT_AWAY_LOCATION_NAME, now, printerId, keepId),
+        .bind(PUT_AWAY_LOCATION_ID, PUT_AWAY_LOCATION_NAME, now, printerId, keepId, retireId),
       this.db
         .prepare(
           `UPDATE filaments SET
             printer_id = NULL, location = ?, location_id = ?, location_confirmed_at = ?, updated_at = ?
-          WHERE printer_id = ? AND id != ?`
+          WHERE printer_id = ? AND id != ? AND ${RETIRED_GONE}`
         )
-        .bind(path, PUT_AWAY_LOCATION_ID, now, now, printerId, keepId),
+        .bind(path, PUT_AWAY_LOCATION_ID, now, now, printerId, keepId, retireId),
     ];
   }
 

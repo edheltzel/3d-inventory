@@ -222,11 +222,15 @@ export function App() {
       return;
     }
     try {
-      const saved = await api.updateFilament(filament.id, { locationId: filament.lastLocationId });
+      const saved = await api.updateFilament(filament.id, {
+        locationId: filament.lastLocationId,
+        expectedLocationId: PUT_AWAY_LOCATION_ID,
+      });
       setFilaments((current) => current.map((item) => item.id === saved.id ? saved : item));
       showToast(`Put ${saved.brand} ${saved.colorName} away in ${saved.location}`);
     } catch (err) {
       showError(err instanceof Error ? err.message : 'Could not put that spool away');
+      void loadAllData();
     }
   };
 
