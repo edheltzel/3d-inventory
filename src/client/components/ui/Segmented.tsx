@@ -35,7 +35,7 @@ export function Segmented<T extends string>({ label, value, options, onChange, c
   return (
     <div role="group" aria-label={label} className={`well no-scrollbar overflow-x-auto rounded-full p-1 ${className}`}>
       <div ref={track} className="relative flex w-max min-w-full">
-        {pill && <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-full bg-white shadow-pill transition-[transform,width] duration-500 ease-expo" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
+        {pill && <span aria-hidden="true" className="absolute inset-y-0 left-0 rounded-full bg-raised shadow-pill transition-[transform,width] duration-500 ease-expo" style={{ width: pill.w, transform: `translateX(${pill.x}px)` }} />}
         {options.map((option) => (
           <button key={option.value} type="button" aria-pressed={option.value === value} aria-label={option.name} onClick={() => onChange(option.value)}
             className={`relative z-10 inline-flex min-h-9 shrink-0 items-center justify-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors duration-300 ${option.value === value ? 'text-ink' : 'text-muted-foreground hover:text-ink'}`}>

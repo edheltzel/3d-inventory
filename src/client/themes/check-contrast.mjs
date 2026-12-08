@@ -34,8 +34,13 @@ const PAIRS = [
   ['color-up', 'color-surface', TEXT],
   ['color-warn', 'color-surface', TEXT],
   ['color-down', 'color-surface', TEXT],
-  ['color-white', 'destructive', TEXT],
-  ['color-white', 'color-danger', TEXT],
+  ['color-ink', 'color-raised', TEXT],
+  ['color-ink', 'color-well-hover', TEXT],
+  ['secondary-foreground', 'color-secondary-hover', TEXT],
+  ['destructive-foreground', 'destructive', TEXT],
+  ['destructive-foreground', 'color-destructive-hover', TEXT],
+  ['destructive-foreground', 'color-danger', TEXT],
+  ['color-on-ink-up', 'color-ink', UI],
   ['ring', 'color-canvas', UI],
   ['ring', 'color-surface', UI],
 ];
@@ -89,7 +94,7 @@ function ratio(a, b) {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-const base = { 'color-white': '#fff', ...vars(block(indexCss, '@theme {')), ...vars(block(indexCss, '\n:root {')) };
+const base = { ...vars(block(indexCss, '@theme {')), ...vars(block(indexCss, '\n:root {')) };
 
 const themes = { corbel: base };
 for (const file of readdirSync(here).filter((f) => f.endsWith('.css'))) {

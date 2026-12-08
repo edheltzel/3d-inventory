@@ -10,8 +10,8 @@ const toggleVariants = cva(
   {
     variants: {
       variant: {
-        default: "bg-well hover:bg-zinc-200",
-        outline: "glass hover:bg-white data-selected:shadow-none",
+        default: "bg-well hover:bg-well-hover",
+        outline: "glass hover:bg-raised data-selected:shadow-none",
       },
       size: {
         default: "h-9 min-w-9 px-3.5",

@@ -14,10 +14,10 @@ const buttonVariants = cva(
     variants: {
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary-hover",
-        outline: "glass text-ink hover:bg-white",
-        secondary: "bg-secondary text-secondary-foreground hover:bg-zinc-300",
+        outline: "glass text-ink hover:bg-raised",
+        secondary: "bg-secondary text-secondary-foreground hover:bg-secondary-hover",
         ghost: "text-muted-foreground hover:bg-well hover:text-ink",
-        destructive: "bg-destructive text-white hover:bg-red-800",
+        destructive: "bg-destructive text-destructive-foreground hover:bg-destructive-hover",
         link: "rounded-none px-0 text-ink underline-offset-4 hover:underline",
       },
       size: {

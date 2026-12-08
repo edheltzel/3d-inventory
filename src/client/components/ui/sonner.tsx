@@ -1,10 +1,13 @@
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { useSyncExternalStore } from "react"
+import { activeToasterTheme, subscribeTheme } from "@/themes"
 
 const Toaster = ({ ...props }: ToasterProps) => {
+  const theme = useSyncExternalStore(subscribeTheme, activeToasterTheme)
   return (
     <Sonner
-      theme="light"
+      theme={theme}
       className="toaster group"
       position="bottom-center"
       duration={3400}
@@ -38,8 +41,8 @@ const Toaster = ({ ...props }: ToasterProps) => {
       toastOptions={{
         classNames: {
           toast: "cn-toast !gap-2.5 !py-2.5 !pr-5 !pl-3 !font-semibold !shadow-float",
-          error: "!bg-danger !text-white",
-          icon: "[[data-type=success]_&]:text-emerald-400",
+          error: "!bg-danger !text-destructive-foreground",
+          icon: "[[data-type=success]_&]:text-on-ink-up",
         },
       }}
       {...props}

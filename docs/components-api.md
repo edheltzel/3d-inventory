@@ -302,7 +302,7 @@ Don't: use it for a non-destructive question; the action is always red.
 
 ### Toaster
 
-`sonner.tsx` exports `Toaster`, mounted once in `App.tsx:396`. Callers import `toast` from `sonner` directly. Ink pill, bottom center (96px up on phones), 3.4 s; errors use the `danger` fill.
+`sonner.tsx` exports `Toaster`, mounted once in `App.tsx:396`. Callers import `toast` from `sonner` directly. Ink pill, bottom center (96px up on phones), 3.4 s; errors use the `danger` fill with `destructive-foreground` text, the success icon uses `on-ink-up`. Its sonner `theme` follows the active skin's `color-scheme` (`activeToasterTheme` in `themes/index.ts`), so a dark skin gets dark toasts.
 
 ```tsx
 // src/client/App.tsx:76
@@ -421,17 +421,14 @@ Don't: put the only name of a control in a tooltip; the button still needs `aria
 
 ### Ranked improvements
 
-1. **Literal colors inside kit components block themes.** `button.tsx:17` `hover:bg-white`, `button.tsx:18` `hover:bg-zinc-300`, `button.tsx:20` `text-white hover:bg-red-800`, `toggle.tsx:14` `hover:bg-white`, `switch.tsx:32` `bg-zinc-300`, `switch.tsx:36` `bg-white`, `Segmented.tsx:38` `bg-white`, `sonner.tsx:41` `!text-white`, `sonner.tsx:42` `text-emerald-400`. Map each to a role (`surface`, `secondary` hover, `destructive-foreground`, `up`). Until then a dark theme has to redefine `--color-white`.
-2. **`font-heading` is not a token.** `card.tsx:40`, `dialog.tsx:148`, `alert-dialog.tsx:149` use `font-heading`, but no `--font-heading` exists in `index.css`, so the class does nothing. Add `--font-heading: var(--font-sans)` to `@theme` or drop the class.
-3. **Toaster is pinned to light.** `sonner.tsx:7` sets `theme="light"`; read it from the active theme so toasts follow a dark skin.
-4. **Sheet has no close part.** Every caller hand-rolls a ghost `X` button (`BarcodeScanModal.tsx:136`, `ImportListModal.tsx:70`, `FilamentFormModal.tsx:364`). Add `SheetClose` (a `Button slot="close"`), and use `SheetHeader`/`SheetTitle` in `FilamentFormModal.tsx:351` and `CameraCaptureModal.tsx:214`.
-5. **Sheet has no exit animation.** `sheet.tsx` is always `isOpen` and callers unmount it, so `data-exiting` never runs. Let `Sheet` take `isOpen`/`onOpenChange` and stay mounted.
-6. **Hand-rolled controls duplicate kit parts.** 20 raw `<button>` elements outside the kit, for example `SpoolQrModal.tsx:93` (a full primary button), `LocationDetail.tsx:48`, `LocationManager.tsx:98`. They miss `pressed` scale and the shared focus ring.
-7. **Segmented is not a radio group.** `Segmented.tsx:36` uses `role="group"` with `aria-pressed` buttons, so arrow keys do nothing. Build it on React Aria `ToggleButtonGroup` with `selectionMode="single"` (or `RadioGroup`) and keep the sliding pill.
-8. **No pending state on Button.** React Aria `Button` supports `isPending`; `button.tsx` has no `pending:` style, so callers swap labels by hand ("Saving…"). Add a spinner slot and `pending:` opacity.
-9. **Missing invalid styles.** `switch.tsx` and `toggle.tsx` have no invalid state; `Checkbox` has one. Forms that need a required switch cannot show it.
-10. **Progress animates width with `transition-all`.** `progress.tsx` `ProgressIndicator` sets `width` and `transition-all`. Use `transform: scaleX()` and list the property; indeterminate has no motion at all.
-11. **Two modal systems.** `dialog.tsx` and `alert-dialog.tsx` overlap with `Sheet` and `useConfirm` and are unused; their overlays use `bg-black/10` (`dialog.tsx:53`, `alert-dialog.tsx:36`) where the sheet uses the blur backdrop. Remove them or make `Sheet` the base for both.
-12. **Duplicate `no-scrollbar`.** `index.css:209-216` defines `.no-scrollbar`, which `shadcn/tailwind.css` already ships as `@utility no-scrollbar`. Remove the local copy.
-13. **`body` sets its colors twice.** `index.css:145-146` set `background` and `color`, then `index.css:152` applies `bg-background text-foreground`. Keep the `@apply` line only.
-14. **Dead `dark:` classes.** `index.css:6` declares the `dark` variant and `badge.tsx` uses `dark:` classes, but nothing sets `.dark`. Either drive `.dark` from the theme picker or drop the variant.
+1. **Sheet has no close part.** Every caller hand-rolls a ghost `X` button (`BarcodeScanModal.tsx:136`, `ImportListModal.tsx:70`, `FilamentFormModal.tsx:364`). Add `SheetClose` (a `Button slot="close"`), and use `SheetHeader`/`SheetTitle` in `FilamentFormModal.tsx:351` and `CameraCaptureModal.tsx:214`.
+2. **Sheet has no exit animation.** `sheet.tsx` is always `isOpen` and callers unmount it, so `data-exiting` never runs. Let `Sheet` take `isOpen`/`onOpenChange` and stay mounted.
+3. **Hand-rolled controls duplicate kit parts.** 20 raw `<button>` elements outside the kit, for example `SpoolQrModal.tsx:93` (a full primary button), `LocationDetail.tsx:48`, `LocationManager.tsx:98`. They miss `pressed` scale and the shared focus ring.
+4. **Segmented is not a radio group.** `Segmented.tsx:36` uses `role="group"` with `aria-pressed` buttons, so arrow keys do nothing. Build it on React Aria `ToggleButtonGroup` with `selectionMode="single"` (or `RadioGroup`) and keep the sliding pill.
+5. **No pending state on Button.** React Aria `Button` supports `isPending`; `button.tsx` has no `pending:` style, so callers swap labels by hand ("Saving…"). Add a spinner slot and `pending:` opacity.
+6. **Missing invalid styles.** `switch.tsx` and `toggle.tsx` have no invalid state; `Checkbox` has one. Forms that need a required switch cannot show it.
+7. **Progress animates width with `transition-all`.** `progress.tsx` `ProgressIndicator` sets `width` and `transition-all`. Use `transform: scaleX()` and list the property; indeterminate has no motion at all.
+8. **Two modal systems.** `dialog.tsx` and `alert-dialog.tsx` overlap with `Sheet` and `useConfirm` and are unused; their overlays use `bg-black/10` (`dialog.tsx:53`, `alert-dialog.tsx:36`) where the sheet uses the blur backdrop. Remove them or make `Sheet` the base for both.
+9. **Duplicate `no-scrollbar`.** `index.css:209-216` defines `.no-scrollbar`, which `shadcn/tailwind.css` already ships as `@utility no-scrollbar`. Remove the local copy.
+10. **`body` sets its colors twice.** `index.css:145-146` set `background` and `color`, then `index.css:152` applies `bg-background text-foreground`. Keep the `@apply` line only.
+11. **Dead `dark:` classes.** `index.css:6` declares the `dark` variant and `badge.tsx` uses `dark:` classes, but nothing sets `.dark`. Either drive `.dark` from the theme picker or drop the variant.

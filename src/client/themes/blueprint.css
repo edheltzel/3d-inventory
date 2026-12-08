@@ -4,6 +4,7 @@
   --color-canvas: #eceff3;
   --color-subtle: #f4f6f9;
   --color-surface: #fbfcfd;
+  --color-raised: #ffffff;
   --color-ink: #16243a;
   --color-faint: #5a6577;
   --color-line: rgb(22 36 58 / 0.1);
@@ -11,9 +12,14 @@
   --color-well: rgb(22 36 58 / 0.06);
   --color-glass: rgb(255 255 255 / 0.64);
   --color-primary-hover: #24324a;
+  --color-secondary-hover: #cdd5df;
+  --color-well-hover: #dde3ea;
+  --color-destructive-hover: #873120;
   --color-control: rgb(22 36 58 / 0.18);
+  --color-track: #cdd5df;
   --color-on-ink-soft: #e6ebf2;
   --color-on-ink-muted: #b9c3d2;
+  --color-on-ink-up: #7fd8ad;
   --color-tile-light: #dde3ea;
   --color-tile-mid: #cdd5df;
 
@@ -54,6 +60,7 @@
   --accent: #e9edf2;
   --accent-foreground: #16243a;
   --destructive: #ad3d27;
+  --destructive-foreground: #ffffff;
   --border: rgb(22 36 58 / 0.1);
   --input: rgb(22 36 58 / 0.18);
   --ring: #16243a;
