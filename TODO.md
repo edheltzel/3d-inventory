@@ -7,6 +7,7 @@ Mirror of `todo.txt` (source of truth, managed with `tuxedo`). Synced 2026-12-06
 - [x] Simplify spool intake and improve inventory tracking +3d-inventory id:workshop-inventory-flow
 - [x] Show location contents and printer filament status +3d-inventory id:workshop-location-printer-flow
 - [x] Verify workshop MVP with a novice walkthrough +3d-inventory id:workshop-release-review
+- [x] Ship the Solid Stamp logo in the app: favicon, PWA and touch icons, header mark +3d-inventory id:app-logo @Apollo pr:https://github.com/edheltzel/layerhouse/pull/46
 
 ## Done
 

@@ -26,3 +26,4 @@ x 2026-12-07 2026-12-07 Wire theme switching: initTheme() in main.tsx and a pick
 x 2026-12-07 2026-12-07 Protect the live app with Cloudflare Access (it has no login; anyone with the URL can edit) +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/24
 x 2026-12-07 2026-12-07 Picasso: pretty README with real screenshots for the public repo, landed on master via PR +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/25
 x 2026-12-07 2026-12-07 License the project as MIT +3d-inventory pr:https://github.com/edheltzel/3d-inventory/pull/26
+x 2026-12-08 2026-12-08 Ship the Solid Stamp logo in the app: favicon, PWA and touch icons, header mark +3d-inventory id:app-logo @Apollo pr:https://github.com/edheltzel/layerhouse/pull/46
