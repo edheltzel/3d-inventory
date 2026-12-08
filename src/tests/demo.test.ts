@@ -53,9 +53,11 @@ describe('browser-only demo', () => {
   });
 
   it('deletes only the selected used-up spool on swap and rejects a stale selection', async () => {
-    const { api } = createDemoClient(memoryBackend());
+    const backend = memoryBackend();
+    const { api } = createDemoClient(backend);
     const printer = await api.createPrinter({ name: 'Retire printer', model: '', brand: '' });
-    const usedUp = await api.createFilament({ ...spool, colorName: 'Empty', printerId: printer.id });
+    const photo = await api.uploadPhotoDataUrl(pixel);
+    const usedUp = await api.createFilament({ ...spool, colorName: 'Empty', printerId: printer.id, photoUrl: photo.photoUrl });
     const other = await api.createFilament({ ...spool, colorName: 'Other', printerId: printer.id, printerLoad: 'add' });
     const incoming = await api.createFilament({ ...spool, colorName: 'Fresh' });
     const bystander = await api.createFilament({ ...spool, colorName: 'Bystander' });
@@ -64,6 +66,7 @@ describe('browser-only demo', () => {
     await api.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: usedUp.id });
     const ids = (await api.listFilaments()).map((f) => f.id);
     expect(ids).not.toContain(usedUp.id);
+    expect(await backend.getPhoto(photo.filename)).toBeNull();
     expect(ids).toEqual(expect.arrayContaining([incoming.id, other.id, bystander.id]));
     expect((await api.listFilaments({ search: 'Other' }))[0]).toMatchObject({ locationId: PUT_AWAY_LOCATION_ID });
   });

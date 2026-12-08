@@ -200,15 +200,22 @@ export function createDemoClient(backend: DemoBackend, options: DemoClientOption
     },
 
     async createFilament(input: Parameters<Api['createFilament']>[0]) {
-      return present(await run((inv) => inv.createFilament(withPhotoRef(input)), true));
+      const { retired, created } = await run((inv) => {
+        const retired = input.retireFilamentId ? inv.getFilament(input.retireFilamentId)?.photoUrl ?? null : null;
+        return { retired, created: inv.createFilament(withPhotoRef(input)) };
+      }, true);
+      await dropPhoto(retired);
+      return present(created);
     },
 
     async updateFilament(id: string, patch: Parameters<Api['updateFilament']>[1]) {
-      const { before, after } = await run((inv) => {
+      const { before, retired, after } = await run((inv) => {
         const before = inv.getFilament(id)?.photoUrl ?? null;
-        return { before, after: inv.updateFilament(id, withPhotoRef(patch)) };
+        const retired = patch.retireFilamentId ? inv.getFilament(patch.retireFilamentId)?.photoUrl ?? null : null;
+        return { before, retired, after: inv.updateFilament(id, withPhotoRef(patch)) };
       }, true);
       if (before !== after.photoUrl) await dropPhoto(before);
+      await dropPhoto(retired);
       return present(after);
     },
 
