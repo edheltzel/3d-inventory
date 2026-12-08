@@ -196,7 +196,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
 
     const state = randomToken();
     const verifier = randomToken();
-    await context.store.beginOAuth(state, context.identity.sub, verifier, OAUTH_STATE_TTL_SECONDS);
+    await context.store.beginOAuth(state, context.identity.sub, verifier, OAUTH_STATE_TTL_SECONDS, context.kek);
 
     const authUrl = new URL(OPENROUTER_AUTH_URL);
     authUrl.searchParams.set('callback_url', new URL(OPENROUTER_CALLBACK_PATH, c.req.url).toString());
@@ -227,7 +227,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
     if (!context.identity || context.identity.sub !== owner || !context.kek) {
       return settingsRedirect(c, 'failed');
     }
-    const verifier = await context.store.claimOAuth(state, owner);
+    const verifier = await context.store.claimOAuth(state, owner, context.kek);
     if (!verifier) return settingsRedirect(c, 'expired');
     deleteCookie(c, OAUTH_COOKIE, OAUTH_COOKIE_OPTIONS);
 

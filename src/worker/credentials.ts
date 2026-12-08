@@ -51,6 +51,10 @@ export function credentialAad(userSub: string, provider: VisionCredentialProvide
   return new Uint8Array(encoder.encode(`${userSub}|${provider}`));
 }
 
+function oauthVerifierAad(state: string, userSub: string): Uint8Array<ArrayBuffer> {
+  return new Uint8Array(encoder.encode(`oauth|${state}|${userSub}`));
+}
+
 export async function sealSecret(kek: CryptoKey, plaintext: string, aad: Uint8Array<ArrayBuffer>): Promise<SealedSecret> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const ciphertext = await crypto.subtle.encrypt(
@@ -217,29 +221,45 @@ export class VisionCredentialStore {
       .run();
   }
 
-    async beginOAuth(state: string, userSub: string, verifier: string, ttlSeconds: number): Promise<void> {
-        const now = Date.now();
-        await this.db.batch([
-          this.db.prepare('DELETE FROM vision_oauth_attempts WHERE expires_at <= ?').bind(now),
-          this.db
-            .prepare('INSERT INTO vision_oauth_attempts (state, user_sub, verifier, expires_at) VALUES (?, ?, ?, ?)')
-            .bind(state, userSub, verifier, now + ttlSeconds * 1000),
-        ]);
-      }
+  async beginOAuth(state: string, userSub: string, verifier: string, ttlSeconds: number, kek: CryptoKey): Promise<void> {
+    const now = Date.now();
+    const sealed = await sealSecret(kek, verifier, oauthVerifierAad(state, userSub));
+    await this.db.batch([
+      this.sweepOAuth(now),
+      this.db
+        .prepare(
+          'INSERT INTO vision_oauth_attempts (state, user_sub, verifier_ciphertext, verifier_iv, expires_at) VALUES (?, ?, ?, ?, ?)'
+        )
+        .bind(state, userSub, sealed.ciphertext, sealed.iv, now + ttlSeconds * 1000),
+    ]);
+  }
 
-    async oauthOwner(state: string): Promise<string | null> {
-        return this.db
-          .prepare('SELECT user_sub FROM vision_oauth_attempts WHERE state = ? AND expires_at > ?')
-          .bind(state, Date.now())
-          .first<string>('user_sub');
-      }
+  async oauthOwner(state: string): Promise<string | null> {
+    return this.db
+      .prepare('SELECT user_sub FROM vision_oauth_attempts WHERE state = ? AND expires_at > ?')
+      .bind(state, Date.now())
+      .first<string>('user_sub');
+  }
 
-    async claimOAuth(state: string, userSub: string): Promise<string | null> {
-        return this.db
-          .prepare(
-            'DELETE FROM vision_oauth_attempts WHERE state = ? AND user_sub = ? AND expires_at > ? RETURNING verifier'
-          )
-          .bind(state, userSub, Date.now())
-          .first<string>('verifier');
-      }
+  async claimOAuth(state: string, userSub: string, kek: CryptoKey): Promise<string | null> {
+    const now = Date.now();
+    const sealed = await this.db
+      .prepare(
+        `DELETE FROM vision_oauth_attempts WHERE state = ? AND user_sub = ? AND expires_at > ?
+         RETURNING verifier_ciphertext AS ciphertext, verifier_iv AS iv`
+      )
+      .bind(state, userSub, now)
+      .first<SealedSecret>();
+    await this.sweepOAuth(now).run();
+    if (!sealed) return null;
+    try {
+      return await openSecret(kek, sealed, oauthVerifierAad(state, userSub));
+    } catch {
+      return null;
+    }
+  }
+
+  private sweepOAuth(now: number): D1PreparedStatement {
+    return this.db.prepare('DELETE FROM vision_oauth_attempts WHERE expires_at <= ?').bind(now);
+  }
 }

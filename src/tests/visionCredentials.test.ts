@@ -235,4 +235,29 @@ describe('OpenRouter callback expiry', () => {
   });
 });
 
-
+describe('OpenRouter attempt storage', () => {
+  it('keeps no readable verifier at rest and sweeps abandoned attempts when a callback is claimed', async () => {
+    const f = fixture();
+    const assertion = await token('alice', { exp: '1h' });
+    const attempts = async () => (await f.env.DB.prepare('SELECT * FROM vision_oauth_attempts').all()).results;
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      await f.request(OPENROUTER_START_PATH, assertion);
+      now.mockReturnValue(start + 300_000);
+      const started = await f.request(OPENROUTER_START_PATH, assertion);
+      const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+      const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+      const atRest = JSON.stringify(await attempts());
+      now.mockReturnValue(start + 600_001);
+      const complete = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, assertion, { headers: { cookie } });
+      expect(complete.headers.get('Location')).toBe('/?vision=connected');
+      const { code_verifier: verifier } = JSON.parse(String(f.exchange.mock.calls[0]?.[0]?.body)) as { code_verifier: string };
+      expect(verifier).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+      expect(atRest).not.toContain(verifier);
+      expect(await attempts()).toEqual([]);
+    } finally {
+      now.mockRestore();
+    }
+  });
+});

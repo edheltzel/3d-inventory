@@ -1,7 +1,8 @@
 CREATE TABLE vision_oauth_attempts (
   state TEXT PRIMARY KEY,
   user_sub TEXT NOT NULL,
-  verifier TEXT NOT NULL,
+  verifier_ciphertext TEXT NOT NULL,
+  verifier_iv TEXT NOT NULL,
   expires_at INTEGER NOT NULL
 );
 
