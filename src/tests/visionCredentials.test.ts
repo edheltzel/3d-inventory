@@ -35,7 +35,7 @@ beforeAll(async () => {
 
 afterAll(() => { for (const close of closeEnvs) close(); });
 
-function fixture() {
+function fixture({ redirectValidation = false } = {}) {
   const { env, close } = createTestWorkerEnv({
     ACCESS_AUD: AUD,
     ACCESS_TEAM_DOMAIN: TEAM,
@@ -57,6 +57,7 @@ function fixture() {
   };
   let rejectVision = false;
   const exchange = vi.fn(async (_init: RequestInit | undefined) => Response.json({ key: ROUTER_KEY }));
+  const validationRedirectModes: Array<RequestInit['redirect']> = [];
   const fetchFn: typeof fetch = async (input, init) => {
     const url = String(input);
     if (url === `https://${TEAM}/cdn-cgi/access/certs`) return Response.json(jwks);
@@ -65,6 +66,8 @@ function fixture() {
     const key = headers.get('authorization') ?? headers.get('x-api-key');
     providerRequests.push({ url, key });
     if (url.endsWith('/models') || url.includes('/models?')) {
+      validationRedirectModes.push(init?.redirect);
+      if (redirectValidation) return Response.redirect('https://redirected-provider.test/models', 307);
       return key?.includes('rejected') ? new Response(USER_KEY, { status: 401 }) : Response.json({ data: [] });
     }
     if (rejectVision) throw Error(`Untrusted provider error for ${USER_KEY}`);
@@ -85,7 +88,7 @@ function fixture() {
   function photo(assertion: string | null = alice) {
     return request('/api/vision/analyze-filament', assertion, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imageDataUrl: PHOTO }) });
   }
-  return { env, app, request, save, photo, providerRequests, exchange, stored, breakVision: () => { rejectVision = true; } };
+  return { env, app, request, save, photo, providerRequests, validationRedirectModes, exchange, stored, breakVision: () => { rejectVision = true; } };
 }
 
 describe('vision credentials', () => {
@@ -138,6 +141,18 @@ describe('vision credentials', () => {
     expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'user', visionProvider: 'openai' });
     expect((await f.request(`${PATH}/openai`, alice, { method: 'DELETE' })).status).toBe(200);
     expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [], visionSource: 'server' });
+  });
+
+  it.each([
+    ['openai', 'https://api.openai.com/v1/models'],
+    ['anthropic', 'https://api.anthropic.com/v1/models?limit=1'],
+  ])('rejects a redirect during %s key validation without saving the key', async (provider, validationUrl) => {
+    const f = fixture({ redirectValidation: true });
+    const refused = await f.save(alice, { provider });
+    expect(refused.status).toBe(502);
+    expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [] });
+    expect(f.validationRedirectModes).toEqual(['manual']);
+    expect(f.providerRequests.map(({ url }) => url)).toEqual([validationUrl]);
   });
 
   it('uses a personal key only at its provider, otherwise the server key, then local color', async () => {
