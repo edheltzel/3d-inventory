@@ -639,7 +639,7 @@ export function FilamentFormModal({
             <div>
               <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
                 <span className="text-sm font-semibold text-zinc-800">Where is this spool?</span>
-                {printers.length > 0 && (
+                {(printers.length > 0 || locationMode === 'printer') && (
                   <div className="inline-flex rounded-lg bg-zinc-100 p-0.5 text-2xs font-medium">
                     <Toggle
                       onChange={() => {
