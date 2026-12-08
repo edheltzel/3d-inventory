@@ -546,3 +546,17 @@ describe('photo analysis storage failure', () => {
     expect([...f.providerRequests, ...g.providerRequests]).toHaveLength(0);
   });
 });
+
+describe('OpenRouter callback storage failure', () => {
+  it('redirects with a failure outcome when storage fails before the code exchange', async () => {
+    const f = fixture();
+    const started = await f.request(OPENROUTER_START_PATH);
+    const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+    const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+    await f.env.DB.prepare('DROP TABLE vision_oauth_attempts').run();
+    const callback = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, alice, { headers: { cookie } });
+    expect(callback.status).toBe(302);
+    expect(callback.headers.get('Location')).toBe('/?vision=failed');
+    expect(f.exchange).not.toHaveBeenCalled();
+  });
+});

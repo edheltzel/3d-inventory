@@ -263,14 +263,19 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
       return settingsRedirect(c, 'expired');
     }
 
-    const owner = await new VisionCredentialStore(c.env.DB).oauthOwner(state);
-    if (!owner) return settingsRedirect(c, 'expired');
-
-    const context = await loadUserVisionContext(c, fetchFn);
-    if (!context.identity || context.identity.sub !== owner || !context.kek) {
+    let context: UserVisionContext;
+    let verifier: string | null;
+    try {
+      const owner = await new VisionCredentialStore(c.env.DB).oauthOwner(state);
+      if (!owner) return settingsRedirect(c, 'expired');
+      context = await loadUserVisionContext(c, fetchFn);
+      if (!context.identity || context.identity.sub !== owner || !context.kek) {
+        return settingsRedirect(c, 'failed');
+      }
+      verifier = await context.store.claimOAuth(state, owner, context.kek);
+    } catch {
       return settingsRedirect(c, 'failed');
     }
-    const verifier = await context.store.claimOAuth(state, owner, context.kek);
     if (!verifier) return settingsRedirect(c, 'expired');
     deleteCookie(c, oauthCookieName(state), OAUTH_COOKIE_OPTIONS);
 
