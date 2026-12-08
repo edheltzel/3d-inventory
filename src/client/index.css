@@ -7,9 +7,11 @@
 
 @theme {
   --font-sans: "Urbanist", "Avenir Next", "Avenir", ui-sans-serif, system-ui, sans-serif;
+  --font-heading: var(--font-sans);
   --color-canvas: #efefed;
   --color-subtle: #f6f6f4;
   --color-surface: #fcfcfb;
+  --color-raised: #ffffff;
   --color-ink: #121212;
   --color-faint: #636360;
   --color-line: rgb(17 17 17 / 0.09);
@@ -17,9 +19,13 @@
   --color-well: rgb(17 17 17 / 0.06);
   --color-glass: rgb(255 255 255 / 0.64);
   --color-primary-hover: #2a2a28;
+  --color-secondary-hover: #d2d2cd;
+  --color-destructive-hover: #873120;
   --color-control: rgb(17 17 17 / 0.17);
+  --color-track: #d2d2cd;
   --color-on-ink-soft: #e9e9e6;
   --color-on-ink-muted: #c9c9c5;
+  --color-on-ink-up: #7fd8ad;
   --color-tile-light: #e2e2de;
   --color-tile-mid: #d2d2cd;
   --color-up: #22735c;
@@ -232,6 +238,7 @@
   --color-ring: var(--ring);
   --color-input: var(--input);
   --color-border: var(--border);
+  --color-destructive-foreground: var(--destructive-foreground);
   --color-destructive: var(--destructive);
   --color-accent-foreground: var(--accent-foreground);
   --color-accent: var(--accent);
@@ -265,6 +272,7 @@
   --accent: #ececea;
   --accent-foreground: #121212;
   --destructive: #b1412a;
+  --destructive-foreground: #ffffff;
   --border: rgb(17 17 17 / 0.09);
   --input: rgb(17 17 17 / 0.17);
   --ring: #121212;

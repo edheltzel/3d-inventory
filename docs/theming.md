@@ -28,6 +28,7 @@ Colors accept any CSS color (hex, `rgb()`, `oklch()`). The contrast checker belo
 | `--color-canvas` | `#efefed` | Page background behind everything; `bg-canvas` |
 | `--color-subtle` | `#f6f6f4` | Soft fill, text on ink (`text-subtle`), toast text |
 | `--color-surface` | `#fcfcfb` | Opaque white-ish panel (`bg-surface`) |
+| `--color-raised` | `#ffffff` | Highest fill: switch thumb, Segmented pill, outline button and toggle hover |
 | `--color-glass` | `rgb(255 255 255 / 0.64)` | Translucent pane fill (`pane`, `glass` utilities) |
 | `--color-well` | `rgb(17 17 17 / 0.06)` | Inset track (`well` utility, `bg-well`) |
 | `--color-tile-light` | `#e2e2de` | Light KPI tile |
@@ -41,7 +42,10 @@ Colors accept any CSS color (hex, `rgb()`, `oklch()`). The contrast checker belo
 | `--color-faint` | `#636360` | Quiet text (`text-faint`) |
 | `--color-on-ink-soft` | `#e9e9e6` | Text on ink tiles |
 | `--color-on-ink-muted` | `#c9c9c5` | Secondary text on ink tiles |
+| `--color-on-ink-up` | `#7fd8ad` | Success mark on ink, the toast's success icon |
 | `--color-primary-hover` | `#2a2a28` | Hover fill of the ink button |
+| `--color-secondary-hover` | `#d2d2cd` | Hover fill of the secondary button |
+| `--color-destructive-hover` | `#873120` | Hover fill of the destructive button |
 
 ### Required: lines
 
@@ -50,6 +54,7 @@ Colors accept any CSS color (hex, `rgb()`, `oklch()`). The contrast checker belo
 | `--color-line` | `rgb(17 17 17 / 0.09)` | Hairlines (`border-line`) |
 | `--color-line-strong` | `rgb(17 17 17 / 0.17)` | Input rings, glass edge |
 | `--color-control` | `rgb(17 17 17 / 0.17)` | Control outlines |
+| `--color-track` | `#d2d2cd` | Off state of the switch track |
 
 ### Required: status
 
@@ -86,6 +91,7 @@ Keep status hues recognisable (green good, amber warning, red bad); spool colors
 | `--accent` | `#ececea` | Menu and list hover |
 | `--accent-foreground` | `#121212` | Text on `accent` |
 | `--destructive` | `#b1412a` | Destructive button, invalid ring |
+| `--destructive-foreground` | `#ffffff` | Text on `destructive` and on the `danger` error toast |
 | `--border` | `rgb(17 17 17 / 0.09)` | Default border on every element (`* { border-border }`) |
 | `--input` | `rgb(17 17 17 / 0.17)` | Form control border |
 | `--ring` | `#121212` | Focus ring (`outline-ring/50`) |
@@ -150,6 +156,7 @@ Keep status hues recognisable (green good, amber warning, red bad); spool colors
 | Variable | Corbel value | Used for |
 |---|---|---|
 | `--font-sans` | `"Urbanist", "Avenir Next", "Avenir", ui-sans-serif, system-ui, sans-serif` | All text. Urbanist is loaded from Google Fonts in `index.html`; a skin that names another web font must load it too |
+| `--font-heading` | `var(--font-sans)` | `font-heading` on card, dialog and alert-dialog titles |
 | `--text-2xs`, `--text-label`, `--text-figure` (and their `--line-height`) | `0.6875rem`, `12.5px`, `26px` | Small print, labels, KPI figures |
 | `--ease-expo` | `cubic-bezier(0.16, 1, 0.3, 1)` | All motion |
 
@@ -240,8 +247,12 @@ Results today:
 | `color-up` on `color-surface` | 5.57 | 5.88 | 4.5 |
 | `color-warn` on `color-surface` | 6.02 | 6.44 | 4.5 |
 | `color-down` on `color-surface` | 5.59 | 5.89 | 4.5 |
-| `color-white` on `destructive` | 5.74 | 6.05 | 4.5 |
-| `color-white` on `color-danger` | 5.74 | 6.05 | 4.5 |
+| `color-ink` on `color-raised` | 18.73 | 15.58 | 4.5 |
+| `secondary-foreground` on `color-secondary-hover` | 12.35 | 10.52 | 4.5 |
+| `destructive-foreground` on `destructive` | 5.74 | 6.05 | 4.5 |
+| `destructive-foreground` on `color-destructive-hover` | 8.43 | 8.43 | 4.5 |
+| `destructive-foreground` on `color-danger` | 5.74 | 6.05 | 4.5 |
+| `color-on-ink-up` on `color-ink` | 11.00 | 9.15 | 3 |
 | `ring` on `color-canvas` | 16.27 | 13.51 | 3 |
 | `ring` on `color-surface` | 18.25 | 15.17 | 3 |
 
@@ -251,7 +262,7 @@ Known gap, in both skins: `--color-line-strong` and `--input` (form control edge
 
 ## Dark skins
 
-The token layer supports a dark skin, but some components still hardcode light values (listed with file and line in [components-api.md](components-api.md#ranked-improvements), items 1 and 3): `bg-white`, `text-white`, `bg-black/…`, `hover:bg-zinc-300`, and the Toaster's `theme="light"`. App screens add more (`MaintenancePanel.tsx`, `StockTiles.tsx` SVG strokes, `SpoolQrModal.tsx`). Until those move onto roles, a dark skin has to redefine `--color-white` and accept that `text-white` on red buttons flips. Fix the components first, then build the dark skin. For dark values: no pure black, lighter surfaces for higher elevation, `color-scheme: dark`.
+The kit components in `components/ui/` read only roles, and the Toaster follows the skin's `color-scheme`, so a dark skin sets `--color-raised`, `--color-track`, the hover roles, `--destructive-foreground` and `--color-on-ink-up` instead of redefining Tailwind's `white`. App screens still hardcode light values (`bg-white`, `bg-black/…`, the zinc scale in `MaintenancePanel.tsx`, `StockTiles.tsx` SVG strokes, `SpoolQrModal.tsx`, the dialog overlays in [components-api.md](components-api.md#ranked-improvements) item 8). Move those onto roles first, then build the dark skin. For dark values: no pure black, lighter surfaces for higher elevation, `color-scheme: dark`.
 
 ## Proof that the default look did not change
 

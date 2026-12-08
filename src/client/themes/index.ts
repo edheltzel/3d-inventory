@@ -35,3 +35,21 @@ export function initTheme(search: string = window.location.search): ThemeName {
   applyTheme(name);
   return name;
 }
+
+export type ToasterTheme = 'light' | 'dark';
+
+export function toasterTheme(colorScheme: string): ToasterTheme {
+  const schemes = colorScheme.split(/\s+/);
+  return schemes.includes('dark') && !schemes.includes('light') ? 'dark' : 'light';
+}
+
+export function activeToasterTheme(root: HTMLElement = document.documentElement): ToasterTheme {
+  return toasterTheme(getComputedStyle(root).colorScheme);
+}
+
+export function subscribeTheme(onChange: () => void, root: HTMLElement = document.documentElement): () => void {
+  const observer = new MutationObserver(onChange);
+  observer.observe(root, { attributes: true, attributeFilter: ['data-theme', 'class', 'style'] });
+  return () => observer.disconnect();
+}
+
