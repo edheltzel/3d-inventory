@@ -393,11 +393,8 @@ export function CameraCaptureModal({
                       <span><strong>Color only:</strong> Your saved key could not be unlocked. Open AI vision settings to see your options.</span>
                     ) : (
                       <span>
-                        <strong>No Vision API Key Configured:</strong> Dominant swatch color is
-                        extracted locally in your browser so you can finish entry in seconds.
-                        Set <code className="rounded bg-zinc-200/80 px-1 py-0.5">OPENAI_API_KEY</code>{' '}
-                        or <code className="rounded bg-zinc-200/80 px-1 py-0.5">ANTHROPIC_API_KEY</code>{' '}
-                        on the server to enable AI label reading.
+                        <strong>Color only:</strong> Your browser picks the swatch color so you can
+                        finish entry in seconds. Open AI vision settings to turn on label reading.
                       </span>
                     )}
                   </div>

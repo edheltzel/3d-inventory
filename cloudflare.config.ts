@@ -19,6 +19,7 @@ export default defineConfig(({ mode }) => ({
 			VISION_PROVIDER: bindings.text("auto"),
 			...(mode === "development" ? {
 				ACCESS_DEV_USER: bindings.secret(),
+				SERVER_VISION_WITHOUT_ACCESS: bindings.secret(),
 				CREDENTIALS_KEK: bindings.secret(),
 				OPENAI_API_KEY: bindings.secret(),
 				OPENAI_BASE_URL: bindings.secret(),
