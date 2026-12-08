@@ -75,18 +75,24 @@ export function configStatusFor(env: WorkerEnv, context: UserVisionContext) {
   return getVisionConfigStatus(env, context.active?.provider ?? null);
 }
 
+export async function recordCredentialUse(context: UserVisionContext, notice: string | null): Promise<void> {
+  const { identity, active, store } = context;
+  if (!identity || !active) return;
+  try {
+    await store.recordUse(identity.sub, active, notice);
+  } catch {
+    console.warn('Could not record vision credential usage');
+  }
+}
+
 export async function unlockUserCredential(context: UserVisionContext): Promise<VisionCredential | null> {
-  const { identity, kek, active, store } = context;
+  const { identity, kek, active } = context;
   if (!identity || !kek || !active) return null;
   try {
     const apiKey = await openSecret(kek, active.sealed, credentialAad(identity.sub, active.provider));
     return { provider: active.provider, apiKey, model: active.model, source: 'user' };
   } catch {
-    try {
-      await store.recordUse(identity.sub, active, 'The saved key could not be unlocked. Add it again.');
-    } catch {
-      return null;
-    }
+    await recordCredentialUse(context, 'The saved key could not be unlocked. Add it again.');
     return null;
   }
 }

@@ -25,7 +25,7 @@ import {
 } from './photos';
 import { seedSampleWorkshop } from './seed';
 import { analyzeFilamentPhoto, buildFallbackVisionResult, getVisionConfigStatus } from './vision';
-import { configStatusFor, loadUserVisionContext, registerVisionCredentialRoutes, unlockUserCredential } from './visionRoutes';
+import { configStatusFor, loadUserVisionContext, recordCredentialUse, registerVisionCredentialRoutes, unlockUserCredential } from './visionRoutes';
 
 export interface WorkerAppOptions {
   fetchFn?: typeof fetch;
@@ -304,12 +304,9 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
 
     const input = { imageBase64, mimeType, fallbackColorHex, fallbackColorName };
     const userCredential = await unlockUserCredential(context);
-    if (userCredential && context.identity && context.active) {
+    if (userCredential) {
       const result = await analyzeFilamentPhoto(input, c.env, fetchFn, userCredential);
-      try {
-        await context.store.recordUse(context.identity.sub, context.active, result.notice);
-      } catch {
-      }
+      await recordCredentialUse(context, result.notice);
       return c.json(result);
     }
     if (context.active) {

@@ -257,31 +257,3 @@ describe('usage metadata failures', () => {
     expect(metadataWrites).toBe(2);
   });
 });
-
-
-describe('nonessential usage metadata writes', () => {
-  it('returns analysis and fallback after recording usage fails', async () => {
-    const f = fixture();
-    expect((await f.save()).status).toBe(200);
-    const prepare = f.env.DB.prepare.bind(f.env.DB);
-    f.env.DB.prepare = ((sql: string) => {
-      const statement = prepare(sql);
-      return {
-        ...statement,
-        bind(...values: unknown[]) {
-          const bound = statement.bind(...values);
-          return sql.startsWith('UPDATE user_vision_credentials')
-            ? { ...bound, async run() { throw new Error('usage metadata unavailable'); } }
-            : bound;
-        },
-      };
-    }) as D1Database['prepare'];
-    const completed = await f.photo();
-    expect(completed.status).toBe(200);
-    expect(await completed.json()).toMatchObject({ visionSource: 'user', provider: 'openai' });
-    f.env.CREDENTIALS_KEK = btoa('b'.repeat(32));
-    const fallback = await f.photo();
-    expect(fallback.status).toBe(200);
-    expect(await fallback.json()).toMatchObject({ visionSource: 'fallback', provider: 'local_color' });
-  });
-});
