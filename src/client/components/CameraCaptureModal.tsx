@@ -388,7 +388,7 @@ export function CameraCaptureModal({
                         label weight will be pre-filled automatically.
                       </span>
                     ) : configStatus.savedVisionKeyUnreadable ? (
-                      <span><strong>Color only:</strong> Your saved key could not be unlocked. Replace or remove it in AI vision settings.</span>
+                      <span><strong>Color only:</strong> Your saved key could not be unlocked. Open AI vision settings to see your options.</span>
                     ) : (
                       <span>
                         <strong>No Vision API Key Configured:</strong> Dominant swatch color is
