@@ -350,8 +350,8 @@ export function FilamentList({
                 <div
                   className={
                     viewMode === 'list'
-                      ? 'flex items-center gap-3.5 p-3.5 sm:w-72 sm:shrink-0'
-                      : 'flex items-start gap-3.5 p-4 pb-3'
+                      ? 'relative flex items-center gap-3.5 p-3.5 sm:w-72 sm:shrink-0'
+                      : 'relative flex items-start gap-3.5 p-4 pb-3'
                   }
                 >
                   {/* Thumbnail or styled spool avatar */}
@@ -395,7 +395,14 @@ export function FilamentList({
                     </div>
 
                     <h3 className="mt-0.5 truncate text-base font-semibold text-ink">
-                      {filament.colorName}
+                      <button
+                        type="button"
+                        onClick={() => onEdit(filament)}
+                        className="max-w-full truncate text-left underline-offset-2 after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:outline-none focus-visible:after:outline-[1.5px] focus-visible:after:outline-ink focus-visible:after:outline-offset-[-3px] focus-visible:after:outline-solid"
+                      >
+                        <span className="sr-only">Edit {filament.brand} </span>
+                        {filament.colorName}
+                      </button>
                     </h3>
 
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
