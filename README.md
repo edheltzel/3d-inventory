@@ -138,7 +138,7 @@ npm run db:migrate:local
 npm run dev
 ```
 
-Open `http://localhost:5173`. Optional: copy `.dev.vars.example` to `.dev.vars` to test AI vision locally (`OPENAI_API_KEY` or `ANTHROPIC_API_KEY`). Without a key, the app uses local dominant-color extraction fallback.
+Open `http://localhost:5173`. Copy `.dev.vars.example` to `.dev.vars` to use the fixed local user. To test personal AI keys, generate a local `CREDENTIALS_KEK` with `openssl rand -base64 32` and add it to `.dev.vars`. Without a vision key, the app uses local dominant-color extraction.
 
 ## Install on your phone
 
@@ -174,7 +174,7 @@ Use `npm run build:demo` to build into `dist-demo/` and `npm run deploy:demo` to
    npx cf kv namespaces create --title 3d-inventory-cache
    ```
 
-3. **Update `cloudflare.config.ts`**: put the D1 `uuid` into `DB.id` and the KV `id` into `CACHE.id`, and the D1 id into the `db:migrate:*` scripts in `package.json`. The CACHE namespace holds the shared Open Filament Database GTIN index for up to 90 days. Run `npm run cf-typegen` after changing bindings.
+3. **Update `cloudflare.config.ts`**: put the D1 `uuid` into `DB.id` and the KV `id` into `CACHE.id`, and the D1 id into the `db:migrate:*` scripts in `package.json`. The CACHE namespace holds the shared Open Filament Database GTIN index. D1 holds the short-lived OpenRouter login attempts. Set `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` (the Application Audience tag, not the application ID), and `ACCESS_ALLOWED_EMAIL` to match your Cloudflare Access application and policy. `ACCESS_ALLOWED_EMAIL` takes one address; leave it unset when your Access policy lets several people in, or everyone but that person shows as signed out. Never set `ACCESS_DEV_USER` in production. Run `npm run cf-typegen` after changing bindings.
 
 4. **Apply D1 migrations to remote**:
 
@@ -190,9 +190,17 @@ Use `npm run build:demo` to build into `dist-demo/` and `npm run deploy:demo` to
    # npx cf workers secrets update ANTHROPIC_API_KEY
    ```
 
-   Optional vars/secrets: `VISION_PROVIDER` (`auto` | `openai` | `anthropic`), `OPENAI_BASE_URL`, `VISION_MODEL` (default `gpt-4o-mini`), `ANTHROPIC_VISION_MODEL` (default `claude-3-5-sonnet-latest`).
+   Optional vars/secrets: `VISION_PROVIDER` (`auto` | `openai` | `anthropic`), `OPENAI_BASE_URL`, `VISION_MODEL` (default `gpt-4o-mini`), `ANTHROPIC_VISION_MODEL` (default `claude-haiku-4-5`).
 
-6. **Build and deploy**:
+   The server key only analyzes photos for people signed in through Cloudflare Access (see the last step). To use it without Access, set the var `SERVER_VISION_WITHOUT_ACCESS=true`. Anyone who can reach the URL can then spend your key, up to 12 photos a minute shared across all of them. Personal keys always need Access.
+
+6. **Enable personal keys (optional)**: generate a separate 32-byte key with `openssl rand -base64 32`, save it in your secret manager, then enter it when prompted by `npx cf workers secrets update CREDENTIALS_KEK`. Never reuse the local key. Losing this secret requires users to add their keys again.
+
+   In **AI vision settings**, connect OpenRouter, or paste an OpenAI, Anthropic, OpenRouter or Grok (xAI) API key. Layerhouse checks each key with the provider before saving it. Grok keys read photos with `grok-4.7` through the xAI Responses API, and OpenRouter keys use `openai/gpt-4o-mini`. The newest saved key takes priority. Without a personal key, the app uses the server key or color only. If a personal key fails, the app uses color only without retrying on the server key. OpenRouter uses your own credits. Check the spending cap when connecting. Removing the key from Layerhouse does not revoke it on OpenRouter.
+
+   Claude Max and Ultra subscribers, and Team Owners or Primary Owners, can [claim the plan's monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans) ($100 on Max, $200 on Ultra, or the Team pool) by linking a Claude Console organization. Anyone with an API key from that organization can then paste it here. Signing in with a Claude.ai account is not supported, because [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) do not allow Claude.ai login in third-party apps.
+
+7. **Build and deploy**:
 
    ```bash
    npm run deploy
@@ -202,6 +210,7 @@ Use `npm run build:demo` to build into `dist-demo/` and `npm run deploy:demo` to
 
 7. **Optional: keep your instance private with Cloudflare Access**:
    - Your deployed `*.workers.dev` or custom-domain URL is public by default. To keep your personal workshop inventory private while staying convenient on your phone, attach a custom domain in the Cloudflare Dashboard (**Workers & Pages → layerhouse → Settings → Domains & Routes**) and protect it with a free **Cloudflare Zero Trust Access** self-hosted application policy (e.g. one-time email PIN or Google/GitHub login restricted to your email).
+   - The account button in the header shows who is signed in through Access, with **Sign out** (`/cdn-cgi/access/logout`) and a **Sign in** link when nobody is. Locally, `ACCESS_DEV_USER` in `.dev.vars` stands in for the signed-in user, but only for requests to `localhost`, `127.0.0.1` or `[::1]`. `npm run dev` listens on loopback only. `npm run dev:lan` opens it to your network for phone testing; use it only on a trusted network, since anyone there can claim the dev user. When an Access session expires, the account sheet offers **Sign in again**.
 
 Parked, not in v1: OrcaSlicer + Klipper usage tracking (design spec, "Later / Parked").
 

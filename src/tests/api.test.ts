@@ -32,6 +32,7 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
     expect(await res.json()).toEqual({
       visionConfigured: false,
       visionProvider: 'fallback',
+      visionSource: 'fallback',
     });
   });
 
@@ -295,6 +296,9 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
       },
       async put(key: string, value: string) {
         stored.set(key, value);
+      },
+      async delete(key: string) {
+        stored.delete(key);
       },
     };
     let fetches = 0;

@@ -2,6 +2,7 @@ import type { BarcodeMatch, OfdRefreshInterval } from '../../shared/barcode';
 import type { ImportColumnMap, ImportDraftRow, ParsedTable } from '../../shared/import';
 import type { StorageLocation, StorageLocationInput } from '../../shared/locations';
 import type {
+  AccountStatus,
   ConfigStatus,
   Filament,
   FilamentInput,
@@ -11,7 +12,11 @@ import type {
   PrinterInput,
   PrinterWithDetails,
   VisionAnalysisResult,
+  VisionCredentialProvider,
+  VisionCredentialSummary,
+  VisionSettings,
 } from '../../shared/types';
+import { RequestError } from './request-error';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
@@ -21,14 +26,56 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
       payload && typeof payload.error === 'string'
         ? payload.error
         : `Request failed (${response.status})`;
-    throw new Error(message);
+    throw new RequestError(message, response.status);
   }
   return payload as T;
 }
 
 export const api = {
   getConfigStatus(): Promise<ConfigStatus> {
-    return requestJson<ConfigStatus>('/api/config/status');
+    return requestJson<ConfigStatus>('/api/config');
+  },
+
+  async getAccount(): Promise<AccountStatus> {
+    try {
+      return await requestJson<AccountStatus>('/api/me', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 401) {
+        return { signedIn: false, email: null, via: null, localHost: false, signInAvailable: true };
+      }
+      throw error;
+    }
+  },
+
+  signInUrl(): string {
+    return '/api/me/sign-in';
+  },
+
+  signOutUrl(): string {
+    return '/cdn-cgi/access/logout';
+  },
+
+  getVisionSettings(): Promise<VisionSettings> {
+    return requestJson('/api/me/vision-credential');
+  },
+
+  saveVisionCredential(input: {
+    provider: VisionCredentialProvider;
+    apiKey: string;
+  }): Promise<Pick<VisionCredentialSummary, 'provider' | 'keyHint'>> {
+    return requestJson('/api/me/vision-credential', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+  },
+
+  async removeVisionCredential(provider: VisionCredentialProvider): Promise<void> {
+    await requestJson(`/api/me/vision-credential/${provider}`, { method: 'DELETE' });
+  },
+
+  openRouterConnectUrl(): string {
+    return '/api/me/vision-credential/openrouter/start';
   },
 
   seedSampleWorkshop(): Promise<{

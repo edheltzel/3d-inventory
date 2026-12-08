@@ -8,6 +8,15 @@
 # browser-side dominant swatch color extraction + fast manual entry.
 
 VISION_PROVIDER=auto
+# Signed-in stand-in for loopback requests only (npm run dev). Never set it in production.
+ACCESS_DEV_USER=dev@layerhouse.test
+
+# Without Cloudflare Access, the server key is used only when this is true:
+# SERVER_VISION_WITHOUT_ACCESS=true
+
+# To store personal keys in the local database, generate a separate dev secret:
+# openssl rand -base64 32
+# CREDENTIALS_KEK=
 
 # Option A: OpenAI or OpenAI-compatible vision endpoint
 # OPENAI_API_KEY=sk-...

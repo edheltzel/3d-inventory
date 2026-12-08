@@ -78,7 +78,7 @@ export default defineConfig(({ mode }) => {
           clientsClaim: demo,
           globPatterns: ['**/*.{js,css,html,svg,png,ico,webmanifest}'],
           navigateFallback: 'index.html',
-          navigateFallbackDenylist: [/^\/api\//],
+          navigateFallbackDenylist: [/^\/api\//, /^\/cdn-cgi\//],
           cleanupOutdatedCaches: true,
           runtimeCaching: [
             {
