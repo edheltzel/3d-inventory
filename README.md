@@ -198,7 +198,7 @@ Use `npm run build:demo` to build into `dist-demo/` and `npm run deploy:demo` to
 
    In **AI vision settings**, connect OpenRouter or add an OpenAI or Anthropic API key. The newest saved key takes priority. Without a personal key, the app uses the server key or color only. If a personal key fails, the app uses color only without retrying on the server key. OpenRouter uses your own credits. Check the spending cap when connecting. Removing the key from Layerhouse does not revoke it on OpenRouter.
 
-   Claude Max, Ultra, and Team subscribers can [claim their plan's monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans) ($100 on Max, $200 on Ultra, or the team pool) by linking a Claude Console organization, then paste an API key from that organization here. Signing in with a Claude.ai account is not supported, because [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) do not allow Claude.ai login in third-party apps.
+   Claude Max and Ultra subscribers, and Team Owners or Primary Owners, can [claim the plan's monthly API credits](https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans) ($100 on Max, $200 on Ultra, or the Team pool) by linking a Claude Console organization. Anyone with an API key from that organization can then paste it here. Signing in with a Claude.ai account is not supported, because [Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) do not allow Claude.ai login in third-party apps.
 
 7. **Build and deploy**:
 
