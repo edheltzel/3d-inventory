@@ -50,6 +50,7 @@ function fixture({ redirectValidation = false } = {}) {
   let rejectVision = false;
   const exchange = vi.fn(async (_init: RequestInit | undefined) => Response.json({ key: ROUTER_KEY }));
   const validationRedirectModes: Array<RequestInit['redirect']> = [];
+  const analysisRedirectModes: Array<RequestInit['redirect']> = [];
   const fetchFn: typeof fetch = async (input, init) => {
     const url = String(input);
     if (url === `https://${TEAM}/cdn-cgi/access/certs`) return Response.json(jwks);
@@ -58,11 +59,13 @@ function fixture({ redirectValidation = false } = {}) {
     const key = headers.get('authorization') ?? headers.get('x-api-key');
     providerRequests.push({ url, key });
     if (url.includes('/models')) return new Response(null, { status: key?.includes('chat-only') ? 403 : 200 });
-      const body = JSON.parse(String(init?.body ?? '{}')) as { max_tokens?: number };
-      if (body.max_tokens === 1) {
+    const body = JSON.parse(String(init?.body ?? '{}')) as { max_tokens?: number };
+    if (body.max_tokens === 1) {
       validationRedirectModes.push(init?.redirect);
-        if (redirectValidation) return Response.redirect('https://redirected-provider.test/v1', 307);
+      if (redirectValidation) return Response.redirect('https://redirected-provider.test/v1', 307);
       if (key?.includes('rejected') || key?.includes('models-only')) return new Response(USER_KEY, { status: 401 });
+    } else {
+      analysisRedirectModes.push(init?.redirect);
     }
     if (rejectVision) throw Error(`Untrusted provider error for ${USER_KEY}`);
     const content = JSON.stringify({ brand: 'Polymaker', material: 'PLA' });
@@ -82,7 +85,7 @@ function fixture({ redirectValidation = false } = {}) {
   function photo(assertion: string | null = alice) {
     return request('/api/vision/analyze-filament', assertion, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imageDataUrl: PHOTO }) });
   }
-  return { env, app, request, save, photo, providerRequests, validationRedirectModes, exchange, breakVision: () => { rejectVision = true; } };
+  return { env, app, request, save, photo, providerRequests, validationRedirectModes, analysisRedirectModes, exchange, breakVision: () => { rejectVision = true; } };
 }
 
 describe('vision credentials', () => {
@@ -495,5 +498,35 @@ describe('OpenRouter attempt cleanup failure', () => {
     const callback = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, alice, { headers: { cookie } });
     expect(callback.headers.get('Location')).toBe('/?vision=connected');
     expect(f.exchange).toHaveBeenCalledOnce();
+  });
+});
+
+describe('photo analysis without a provider call', () => {
+  it('follows redirects only for the operator-configured server gateway', async () => {
+    const f = fixture();
+    expect((await f.photo()).status).toBe(200);
+    expect((await f.save()).status).toBe(200);
+    expect((await f.photo()).status).toBe(200);
+    expect(f.analysisRedirectModes).toEqual(['follow', 'manual']);
+  });
+
+  it('never rate limits color-only analysis when no key is available', async () => {
+    const f = fixture();
+    f.env.OPENAI_API_KEY = undefined;
+    for (let i = 0; i < 14; i++) {
+      const analyzed = await f.photo();
+      expect(analyzed.status).toBe(200);
+      expect(await analyzed.json()).toMatchObject({ visionSource: 'fallback' });
+    }
+    expect(f.providerRequests).toHaveLength(0);
+  });
+
+  it('keeps config and bootstrap working when the credential table cannot be read', async () => {
+    const f = fixture();
+    await f.env.DB.prepare('DROP TABLE user_vision_credentials').run();
+    const config = await f.request('/api/config');
+    expect(config.status).toBe(200);
+    expect(await config.json()).toMatchObject({ visionConfigured: false, visionSource: 'fallback' });
+    expect((await f.request('/api/health')).status).toBe(200);
   });
 });

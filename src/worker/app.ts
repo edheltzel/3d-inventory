@@ -1,4 +1,4 @@
-import { Hono, type Handler } from 'hono';
+import { Hono, type Context, type Handler } from 'hono';
 import { z } from 'zod';
 import {
   FILAMENT_MATERIALS,
@@ -24,7 +24,7 @@ import {
   servePhotoFromR2,
 } from './photos';
 import { seedSampleWorkshop } from './seed';
-import { analyzeFilamentPhoto, buildFallbackVisionResult, serverVisionCredential } from './vision';
+import { analyzeFilamentPhoto, buildFallbackVisionResult, getVisionConfigStatus, serverVisionCredential } from './vision';
 import {
   configStatusFor,
   loadUserVisionContext,
@@ -187,6 +187,15 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   const fetchFn = options.fetchFn ?? fetch;
   const app = new Hono<{ Bindings: WorkerEnv }>();
 
+  const safeConfigStatus = async (c: Context<{ Bindings: WorkerEnv }>) => {
+    try {
+      return await configStatusFor(c.env, await loadUserVisionContext(c, fetchFn));
+    } catch {
+      console.warn('Could not load vision status');
+      return getVisionConfigStatus();
+    }
+  };
+
   // ---- Health & Config Status ----
 
   app.get('/api/health', async (c) => {
@@ -194,14 +203,14 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
     c.header('Cache-Control', 'no-store');
     return c.json({
       ok: true,
-      ...(await configStatusFor(c.env, await loadUserVisionContext(c, fetchFn))),
+      ...(await safeConfigStatus(c)),
       isEmpty: await store.isEmpty(),
     });
   });
 
   const configHandler: Handler<{ Bindings: WorkerEnv }> = async (c) => {
     c.header('Cache-Control', 'no-store');
-    return c.json(await configStatusFor(c.env, await loadUserVisionContext(c, fetchFn)));
+    return c.json(await safeConfigStatus(c));
   };
   app.get('/api/config', configHandler);
   app.get('/api/config/status', configHandler);
@@ -266,10 +275,6 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   app.post('/api/vision/analyze-filament', async (c) => {
     const context = await loadUserVisionContext(c, fetchFn);
     const requester = visionRequester(context);
-    if (requester && !(await context.store.allowAnalysis(requester))) {
-      c.header('Retry-After', '60');
-      return c.json({ error: 'Too many photo analyses. Try again in a minute.' }, 429);
-    }
     const contentType = c.req.header('content-type') || '';
     let imageBase64 = '';
     let mimeType = 'image/jpeg';
@@ -315,16 +320,18 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
         : 'AI vision is not set up on this server. The spool color was read locally. Review details below.'));
     }
     const userCredential = await unlockUserCredential(context);
-    if (userCredential) {
-      const result = await analyzeFilamentPhoto(input, c.env, fetchFn, userCredential);
-      await recordCredentialUse(context, result.notice);
-      return c.json(result);
-    }
-    if (context.active) {
+    if (!userCredential && context.active) {
       if (context.kek) await recordCredentialUse(context, 'The saved key could not be unlocked. Add it again.');
       return c.json(buildFallbackVisionResult(input, 'Could not unlock your saved key. Color only was used. Open AI vision settings to see your options.'));
     }
-    return c.json(await analyzeFilamentPhoto(input, c.env, fetchFn));
+    const credential = userCredential ?? serverVisionCredential(c.env);
+    if (credential && !(await context.store.allowAnalysis(requester))) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'Too many photo analyses. Try again in a minute.' }, 429);
+    }
+    const result = await analyzeFilamentPhoto(input, c.env, fetchFn, credential);
+    if (userCredential) await recordCredentialUse(context, result.notice);
+    return c.json(result);
   });
 
   // ---- Filaments CRUD ----

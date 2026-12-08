@@ -314,7 +314,7 @@ async function callOpenAiCompatibleVision(
 
   const response = await fetchFn(`${baseUrl}/chat/completions`, {
     method: 'POST',
-    redirect: 'manual',
+    redirect: credential.source === 'server' ? 'follow' : 'manual',
     signal: AbortSignal.timeout(30_000),
     headers: {
       'Content-Type': 'application/json',
