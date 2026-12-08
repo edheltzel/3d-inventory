@@ -238,8 +238,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
     } catch {
       return settingsRedirect(c, 'failed');
     }
-    if (!context.identity) return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
-    if (!context.kek) return c.json({ error: 'Key storage is not set up on this server.' }, 503);
+    if (!context.identity || !context.kek) return settingsRedirect(c, 'failed');
 
     const state = randomToken();
     const verifier = randomToken();

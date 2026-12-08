@@ -223,7 +223,9 @@ describe('vision credentials', () => {
     expect(f.providerRequests.at(-1)).toEqual({ url: 'https://server-gateway.test/v1/chat/completions', key: 'Bearer server-token' });
 
     expect((await f.save(null)).status).toBe(401);
-    expect((await f.request(OPENROUTER_START_PATH, null)).status).toBe(401);
+    const unsignedStart = await f.request(OPENROUTER_START_PATH, null);
+    expect(unsignedStart.headers.get('Location')).toBe('/?vision=failed');
+    expect(unsignedStart.headers.get('Set-Cookie')).toBeNull();
     expect((await f.request(`${PATH}/openai`, null, { method: 'DELETE' })).status).toBe(401);
     expect(await (await f.request(PATH, null)).json()).toMatchObject({ signedIn: false, credentials: [] });
     expect((await f.save()).status).toBe(200);
@@ -565,6 +567,17 @@ describe('OpenRouter start storage failure', () => {
   it('redirects with a failure outcome and sets no cookie when the attempt cannot be stored', async () => {
     const f = fixture();
     await f.env.DB.prepare('DROP TABLE vision_oauth_attempts').run();
+    const started = await f.request(OPENROUTER_START_PATH);
+    expect(started.status).toBe(302);
+    expect(started.headers.get('Location')).toBe('/?vision=failed');
+    expect(started.headers.get('Set-Cookie')).toBeNull();
+  });
+});
+
+describe('OpenRouter start without key storage', () => {
+  it('redirects with a failure outcome when the server cannot seal keys', async () => {
+    const f = fixture();
+    f.env.CREDENTIALS_KEK = undefined;
     const started = await f.request(OPENROUTER_START_PATH);
     expect(started.status).toBe(302);
     expect(started.headers.get('Location')).toBe('/?vision=failed');
