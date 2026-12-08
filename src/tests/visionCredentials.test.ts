@@ -79,7 +79,7 @@ function fixture() {
     if (assertion) headers.set('Cf-Access-Jwt-Assertion', assertion);
     return app.request(HOST + path, { ...init, headers }, env);
   }
-  function save(assertion = alice, { provider = 'openai', apiKey = USER_KEY } = {}) {
+  function save(assertion: string | null = alice, { provider = 'openai', apiKey = USER_KEY } = {}) {
     return request(PATH, assertion, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ provider, apiKey }) });
   }
   function photo(assertion: string | null = alice) {
@@ -162,6 +162,45 @@ describe('vision credentials', () => {
     f.env.CREDENTIALS_KEK = btoa('b'.repeat(32));
     expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'fallback', provider: 'local_color' });
     expect(f.providerRequests).toHaveLength(2);
+  });
+
+  it('reports and uses server vision without Access only when the deployment opts in', async () => {
+    const f = fixture();
+    const config = async () => (await f.request('/api/config', null)).json();
+    expect(await config()).toMatchObject({ visionConfigured: false, visionSource: 'fallback' });
+    expect((await f.photo(null)).status).toBe(401);
+    expect(f.providerRequests).toHaveLength(0);
+
+    f.env.SERVER_VISION_WITHOUT_ACCESS = 'true';
+    expect(await config()).toMatchObject({ visionConfigured: true, visionSource: 'server', visionProvider: 'openai' });
+    const analyzed = await f.photo(null);
+    expect(analyzed.status).toBe(200);
+    expect(await analyzed.json()).toMatchObject({ visionSource: 'server', provider: 'openai' });
+    expect(f.providerRequests.at(-1)).toEqual({ url: 'https://server-gateway.test/v1/chat/completions', key: 'Bearer server-token' });
+
+    expect((await f.save(null)).status).toBe(401);
+    expect((await f.request(OPENROUTER_START_PATH, null)).status).toBe(401);
+    expect((await f.request(`${PATH}/openai`, null, { method: 'DELETE' })).status).toBe(401);
+    expect(await (await f.request(PATH, null)).json()).toMatchObject({ signedIn: false, credentials: [] });
+    expect((await f.save()).status).toBe(200);
+    expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'user' });
+    expect(f.providerRequests.at(-1)?.key).toBe(`Bearer ${USER_KEY}`);
+    expect(await (await f.photo(null)).json()).toMatchObject({ visionSource: 'server' });
+    expect(f.providerRequests.at(-1)?.key).toBe('Bearer server-token');
+  });
+
+  it('limits unauthenticated server vision requests in one shared bucket', async () => {
+    const f = fixture();
+    f.env.SERVER_VISION_WITHOUT_ACCESS = 'true';
+    const original = Date.now;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(original());
+    try {
+      for (let i = 0; i < 12; i++) expect((await f.photo(null)).status).toBe(200);
+      expect((await f.photo(null)).status).toBe(429);
+      expect(f.providerRequests).toHaveLength(12);
+    } finally {
+      now.mockRestore();
+    }
   });
 
   it('limits signed-in photo requests before they reach a billable provider', async () => {

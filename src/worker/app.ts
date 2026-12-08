@@ -25,7 +25,13 @@ import {
 } from './photos';
 import { seedSampleWorkshop } from './seed';
 import { analyzeFilamentPhoto, buildFallbackVisionResult, getVisionConfigStatus } from './vision';
-import { configStatusFor, loadUserVisionContext, registerVisionCredentialRoutes, unlockUserCredential } from './visionRoutes';
+import {
+  configStatusFor,
+  loadUserVisionContext,
+  registerVisionCredentialRoutes,
+  unlockUserCredential,
+  visionRequester,
+} from './visionRoutes';
 
 export interface WorkerAppOptions {
   fetchFn?: typeof fetch;
@@ -257,10 +263,11 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
 
   app.post('/api/vision/analyze-filament', async (c) => {
     const context = await loadUserVisionContext(c, fetchFn);
-    if (!context.identity) {
+    const requester = visionRequester(context);
+    if (!requester) {
       return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
     }
-    if (!(await context.store.allowAnalysis(context.identity.sub))) {
+    if (!(await context.store.allowAnalysis(requester))) {
       c.header('Retry-After', '60');
       return c.json({ error: 'Too many photo analyses. Try again in a minute.' }, 429);
     }

@@ -51,7 +51,10 @@ export interface UserVisionContext {
   kek: CryptoKey | null;
   store: VisionCredentialStore;
   active: StoredVisionCredential | null;
+  serverVisionAllowed: boolean;
 }
+
+const ANONYMOUS_VISION_REQUESTER = 'layerhouse:anonymous';
 
 async function loadKek(env: WorkerEnv): Promise<CryptoKey | null> {
   if (!env.CREDENTIALS_KEK?.trim()) return null;
@@ -67,12 +70,19 @@ export async function loadUserVisionContext(c: WorkerContext, fetchFn: typeof fe
   const kek = await loadKek(c.env);
   const store = new VisionCredentialStore(c.env.DB);
   const active = identity ? await store.active(identity.sub) : null;
-  return { identity, kek, store, active };
+  const serverVisionAllowed = Boolean(identity) || c.env.SERVER_VISION_WITHOUT_ACCESS?.trim().toLowerCase() === 'true';
+  return { identity, kek, store, active, serverVisionAllowed };
+}
+
+export function visionRequester(context: UserVisionContext): string | null {
+  if (context.identity) return context.identity.sub;
+  return context.serverVisionAllowed ? ANONYMOUS_VISION_REQUESTER : null;
 }
 
 export function configStatusFor(env: WorkerEnv, context: UserVisionContext) {
   if (context.active && !context.kek) return getVisionConfigStatus();
-  return getVisionConfigStatus(env, context.active?.provider ?? null);
+  if (context.active) return getVisionConfigStatus(env, context.active.provider);
+  return getVisionConfigStatus(context.serverVisionAllowed ? env : {});
 }
 
 export async function unlockUserCredential(context: UserVisionContext): Promise<VisionCredential | null> {
@@ -150,7 +160,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
       signedIn: Boolean(context.identity),
       email: context.identity?.email ?? null,
       storageReady: Boolean(context.kek),
-      serverConfigured: Boolean(serverVisionCredential(c.env)),
+      serverConfigured: context.serverVisionAllowed && Boolean(serverVisionCredential(c.env)),
       visionSource: configStatusFor(c.env, context).visionSource,
       credentials: credentials.map((credential) =>
         summarizeCredential(credential, credential.provider === context.active?.provider)

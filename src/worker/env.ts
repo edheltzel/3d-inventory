@@ -18,6 +18,7 @@ export interface AccessVars {
   ACCESS_AUD?: string;
   ACCESS_ALLOWED_EMAIL?: string;
   ACCESS_DEV_USER?: string;
+  SERVER_VISION_WITHOUT_ACCESS?: string;
 }
 
 export type WorkerEnv = Omit<Env, 'VISION_PROVIDER'> & VisionSecretVars & AccessVars;
