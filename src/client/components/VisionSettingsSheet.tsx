@@ -29,7 +29,7 @@ const redirectMessages: Record<VisionRedirectOutcome, string> = {
   connected: 'OpenRouter is connected. Photo analysis uses your OpenRouter credits.',
   expired: 'The connection expired or this is a different browser. Try connecting again.',
   denied: 'OpenRouter was not connected.',
-  failed: 'Could not connect OpenRouter. Try again from this browser.',
+  failed: 'Could not connect OpenRouter. Try again from this browser. To revoke a Layerhouse key OpenRouter already created, visit OpenRouter.',
 };
 
 interface VisionSettingsSheetProps {

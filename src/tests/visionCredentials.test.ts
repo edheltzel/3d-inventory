@@ -57,10 +57,12 @@ function fixture({ redirectValidation = false } = {}) {
     const headers = new Headers(init?.headers);
     const key = headers.get('authorization') ?? headers.get('x-api-key');
     providerRequests.push({ url, key });
-    if (url.endsWith('/models') || url.includes('/models?')) {
+    if (url.includes('/models')) return new Response(null, { status: key?.includes('chat-only') ? 403 : 200 });
+      const body = JSON.parse(String(init?.body ?? '{}')) as { max_tokens?: number };
+      if (body.max_tokens === 1) {
       validationRedirectModes.push(init?.redirect);
-      if (redirectValidation) return Response.redirect('https://redirected-provider.test/models', 307);
-      return key?.includes('rejected') ? new Response(USER_KEY, { status: 401 }) : Response.json({ data: [] });
+        if (redirectValidation) return Response.redirect('https://redirected-provider.test/v1', 307);
+      if (key?.includes('rejected') || key?.includes('models-only')) return new Response(USER_KEY, { status: 401 });
     }
     if (rejectVision) throw Error(`Untrusted provider error for ${USER_KEY}`);
     const content = JSON.stringify({ brand: 'Polymaker', material: 'PLA' });
@@ -136,8 +138,8 @@ describe('vision credentials', () => {
   });
 
   it.each([
-    ['openai', 'https://api.openai.com/v1/models'],
-    ['anthropic', 'https://api.anthropic.com/v1/models?limit=1'],
+    ['openai', 'https://api.openai.com/v1/chat/completions'],
+    ['anthropic', 'https://api.anthropic.com/v1/messages'],
   ])('rejects a redirect during %s key validation without saving the key', async (provider, validationUrl) => {
     const f = fixture({ redirectValidation: true });
     const refused = await f.save(alice, { provider });
@@ -145,6 +147,33 @@ describe('vision credentials', () => {
     expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [] });
     expect(f.validationRedirectModes).toEqual(['manual']);
     expect(f.providerRequests.map(({ url }) => url)).toEqual([validationUrl]);
+  });
+
+  it('accepts a key scoped to inference only and refuses a key that cannot run inference', async () => {
+    const f = fixture();
+    expect((await f.save(alice, { apiKey: 'sk-chat-only-1234' })).status).toBe(200);
+    expect((await f.save(alice, { provider: 'anthropic', apiKey: 'sk-ant-models-only-1234' })).status).toBe(400);
+    expect(f.providerRequests.map(({ url }) => url)).toEqual([
+      'https://api.openai.com/v1/chat/completions',
+      'https://api.anthropic.com/v1/messages',
+    ]);
+    expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [{ provider: 'openai', active: true }] });
+  });
+
+  it('makes the most recently saved key active even when saves share a timestamp', async () => {
+    const f = fixture();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      expect((await f.save()).status).toBe(200);
+      expect((await f.save(alice, { provider: 'anthropic' })).status).toBe(200);
+      expect((await f.save()).status).toBe(200);
+      expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'user', visionProvider: 'openai' });
+      expect(await (await f.request(PATH)).json()).toMatchObject({
+        credentials: [{ provider: 'openai', active: true }, { provider: 'anthropic', active: false }],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('uses a personal key only at its provider, otherwise the server key, then local color', async () => {
@@ -251,6 +280,21 @@ describe('vision credentials', () => {
       expect(limited.status).toBe(429);
       expect(limited.headers.get('Retry-After')).toBe('60');
       expect(f.providerRequests).toHaveLength(12);
+    } finally {
+      now.mockRestore();
+    }
+  });
+
+  it('counts a request from the previous minute in the current bucket instead of resetting it', async () => {
+    const f = fixture();
+    const minute = (Math.floor(Date.now() / 60_000) + 1) * 60_000;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(minute);
+    try {
+      for (let i = 0; i < 11; i++) expect((await f.photo()).status).toBe(200);
+      now.mockReturnValue(minute - 1);
+      expect((await f.photo()).status).toBe(200);
+      now.mockReturnValue(minute);
+      expect((await f.photo()).status).toBe(429);
     } finally {
       now.mockRestore();
     }
@@ -379,5 +423,41 @@ describe('OpenRouter attempt storage', () => {
     } finally {
       now.mockRestore();
     }
+  });
+});
+
+describe('OpenRouter overlapping attempts', () => {
+  it('keeps a newer attempt valid when an older callback finishes', async () => {
+    const f = fixture();
+    const start = async () => {
+      const started = await f.request(OPENROUTER_START_PATH);
+      return {
+        state: new URL(started.headers.get('Location')!).searchParams.get('state')!,
+        cookie: started.headers.get('Set-Cookie')!.split(';')[0]!,
+      };
+    };
+    const first = await start();
+    const second = await start();
+    const firstDone = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${first.state}&code=mock-code`, alice, { headers: { cookie: first.cookie } });
+    expect(firstDone.headers.get('Location')).toBe('/?vision=connected');
+    const cleared = firstDone.headers.get('Set-Cookie')!.split('=')[0];
+    expect(cleared).toBe(first.cookie.split('=')[0]);
+    expect(cleared).not.toBe(second.cookie.split('=')[0]);
+    const secondDone = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${second.state}&code=mock-code`, alice, { headers: { cookie: second.cookie } });
+    expect(secondDone.headers.get('Location')).toBe('/?vision=connected');
+  });
+});
+
+describe('OpenRouter key storage failure', () => {
+  it('redirects with a failure outcome when the minted key cannot be stored', async () => {
+    const f = fixture();
+    const started = await f.request(OPENROUTER_START_PATH);
+    const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+    const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+    f.env.DB.batch = (async () => { throw new Error('D1 unavailable'); }) as D1Database['batch'];
+    const callback = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, alice, { headers: { cookie } });
+    expect(callback.status).toBe(302);
+    expect(callback.headers.get('Location')).toBe('/?vision=failed');
+    expect(f.exchange).toHaveBeenCalledOnce();
   });
 });

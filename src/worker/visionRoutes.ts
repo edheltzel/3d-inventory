@@ -13,7 +13,13 @@ import {
 import type { WorkerEnv } from './env';
 import { resolveIdentity, type AccessIdentity } from './identity';
 import { encodeBytesToBase64 } from './photos';
-import { getVisionConfigStatus, serverVisionCredential, type VisionCredential } from './vision';
+import {
+  DEFAULT_ANTHROPIC_VISION_MODEL,
+  DEFAULT_OPENAI_VISION_MODEL,
+  getVisionConfigStatus,
+  serverVisionCredential,
+  type VisionCredential,
+} from './vision';
 
 type WorkerApp = Hono<{ Bindings: WorkerEnv }>;
 type WorkerContext = Context<{ Bindings: WorkerEnv }>;
@@ -22,9 +28,15 @@ export const OPENROUTER_START_PATH = '/api/me/vision-credential/openrouter/start
 export const OPENROUTER_CALLBACK_PATH = '/api/me/vision-credential/openrouter/callback';
 const OPENROUTER_AUTH_URL = 'https://openrouter.ai/auth';
 const OPENROUTER_KEYS_URL = 'https://openrouter.ai/api/v1/auth/keys';
+const VALIDATION_PROMPT = [{ role: 'user', content: 'Reply with OK.' }];
 const OAUTH_STATE_TTL_SECONDS = 600;
 const OAUTH_COOKIE = 'layerhouse_vision_oauth';
 const OAUTH_COOKIE_OPTIONS = { httpOnly: true, sameSite: 'Lax', path: OPENROUTER_CALLBACK_PATH } as const;
+const OAUTH_STATE_PATTERN = /^[a-zA-Z0-9_-]{43}$/;
+
+function oauthCookieName(state: string): string {
+  return `${OAUTH_COOKIE}_${state}`;
+}
 
 const byokSchema = z.object({
   provider: z.enum(['openai', 'anthropic']),
@@ -123,6 +135,7 @@ async function pkceChallenge(verifier: string): Promise<string> {
 async function validateProviderKey(
   provider: 'openai' | 'anthropic',
   apiKey: string,
+  model: string | undefined,
   fetchFn: typeof fetch
 ): Promise<{ ok: true } | { ok: false; status: 400 | 502; error: string }> {
   const name = PROVIDER_NAMES[provider];
@@ -130,15 +143,19 @@ async function validateProviderKey(
   try {
     response =
       provider === 'openai'
-        ? await fetchFn('https://api.openai.com/v1/models', {
+        ? await fetchFn('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
             redirect: 'manual',
             signal: AbortSignal.timeout(10_000),
-            headers: { Authorization: `Bearer ${apiKey}` },
-          })
-        : await fetchFn('https://api.anthropic.com/v1/models?limit=1', {
-            redirect: 'manual',
+              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+              body: JSON.stringify({ model: model || DEFAULT_OPENAI_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
+            })
+          : await fetchFn('https://api.anthropic.com/v1/messages', {
+            method: 'POST',
+              redirect: 'manual',
             signal: AbortSignal.timeout(10_000),
-            headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+            headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+            body: JSON.stringify({ model: model || DEFAULT_ANTHROPIC_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
           });
   } catch {
     return { ok: false, status: 502, error: `Could not reach ${name} to check the key. Try again.` };
@@ -192,7 +209,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
     }
     const { provider, apiKey, model } = parsed.data;
     if (model?.includes(apiKey)) return c.json({ error: 'The model field expects a model ID, not an API key.' }, 400);
-    const check = await validateProviderKey(provider, apiKey, fetchFn);
+    const check = await validateProviderKey(provider, apiKey, model, fetchFn);
     if (!check.ok) return c.json({ error: check.error }, check.status);
 
     const saved = await context.store.save({
@@ -233,7 +250,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
     authUrl.searchParams.set('state', state);
     authUrl.searchParams.set('key_label', 'Layerhouse photo AI');
     authUrl.searchParams.set('limit', '5');
-    setCookie(c, OAUTH_COOKIE, state, {
+    setCookie(c, oauthCookieName(state), state, {
       ...OAUTH_COOKIE_OPTIONS,
       secure: new URL(c.req.url).protocol === 'https:',
       maxAge: OAUTH_STATE_TTL_SECONDS,
@@ -244,9 +261,10 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
   app.get(OPENROUTER_CALLBACK_PATH, async (c) => {
     const state = c.req.query('state');
     const code = c.req.query('code');
-    const browserState = getCookie(c, OAUTH_COOKIE);
     if (!state || !code) return settingsRedirect(c, 'denied');
-    if (state !== browserState || !/^[a-zA-Z0-9_-]{43}$/.test(state)) return settingsRedirect(c, 'expired');
+    if (!OAUTH_STATE_PATTERN.test(state) || getCookie(c, oauthCookieName(state)) !== state) {
+      return settingsRedirect(c, 'expired');
+    }
 
     const owner = await new VisionCredentialStore(c.env.DB).oauthOwner(state);
     if (!owner) return settingsRedirect(c, 'expired');
@@ -257,7 +275,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
     }
     const verifier = await context.store.claimOAuth(state, owner, context.kek);
     if (!verifier) return settingsRedirect(c, 'expired');
-    deleteCookie(c, OAUTH_COOKIE, OAUTH_COOKIE_OPTIONS);
+    deleteCookie(c, oauthCookieName(state), OAUTH_COOKIE_OPTIONS);
 
     let apiKey: unknown;
     try {
@@ -275,15 +293,19 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
     }
     if (typeof apiKey !== 'string' || !apiKey.trim()) return settingsRedirect(c, 'failed');
 
-    await context.store.save({
-      userSub: context.identity.sub,
-      userEmail: context.identity.email,
-      provider: 'openrouter',
-      source: 'openrouter_oauth',
-      model: null,
-      apiKey: apiKey.trim(),
-      kek: context.kek,
-    });
+    try {
+      await context.store.save({
+        userSub: context.identity.sub,
+        userEmail: context.identity.email,
+        provider: 'openrouter',
+        source: 'openrouter_oauth',
+        model: null,
+        apiKey: apiKey.trim(),
+        kek: context.kek,
+      });
+    } catch {
+      return settingsRedirect(c, 'failed');
+    }
     return settingsRedirect(c, 'connected');
   });
 }

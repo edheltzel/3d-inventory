@@ -118,7 +118,7 @@ export class VisionCredentialStore {
   async list(userSub: string): Promise<StoredVisionCredential[]> {
     const { results } = await this.db
       .prepare(
-        `SELECT ${SELECT_COLUMNS} FROM user_vision_credentials WHERE user_sub = ? ORDER BY created_at DESC, rowid DESC`
+        `SELECT ${SELECT_COLUMNS} FROM user_vision_credentials WHERE user_sub = ? ORDER BY rowid DESC`
       )
       .bind(userSub)
       .all<CredentialRow>();
@@ -128,7 +128,7 @@ export class VisionCredentialStore {
   async active(userSub: string): Promise<StoredVisionCredential | null> {
     const row = await this.db
       .prepare(
-        `SELECT ${SELECT_COLUMNS} FROM user_vision_credentials WHERE user_sub = ? AND enabled = 1 ORDER BY created_at DESC, rowid DESC LIMIT 1`
+        `SELECT ${SELECT_COLUMNS} FROM user_vision_credentials WHERE user_sub = ? AND enabled = 1 ORDER BY rowid DESC LIMIT 1`
       )
       .bind(userSub)
       .first<CredentialRow>();
@@ -146,38 +146,30 @@ export class VisionCredentialStore {
   }): Promise<StoredVisionCredential> {
     const sealed = await sealSecret(input.kek, input.apiKey, credentialAad(input.userSub, input.provider));
     const now = new Date().toISOString();
-    await this.db
-      .prepare(
-        `INSERT INTO user_vision_credentials
-          (id, user_sub, user_email, provider, source, model, ciphertext, iv, key_version, key_hint, enabled, created_at, last_used_at, last_error)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NULL, NULL)
-        ON CONFLICT (user_sub, provider) DO UPDATE SET
-          user_email = excluded.user_email,
-          source = excluded.source,
-          model = excluded.model,
-          ciphertext = excluded.ciphertext,
-          iv = excluded.iv,
-          key_version = excluded.key_version,
-          key_hint = excluded.key_hint,
-          enabled = 1,
-          created_at = excluded.created_at,
-          last_used_at = NULL,
-          last_error = NULL`
-      )
-      .bind(
-        crypto.randomUUID(),
-        input.userSub,
-        input.userEmail,
-        input.provider,
-        input.source,
-        input.model,
-        sealed.ciphertext,
-        sealed.iv,
-        KEY_VERSION,
-        keyHint(input.apiKey),
-        now
-      )
-      .run();
+    await this.db.batch([
+      this.db
+        .prepare('DELETE FROM user_vision_credentials WHERE user_sub = ? AND provider = ?')
+        .bind(input.userSub, input.provider),
+      this.db
+        .prepare(
+          `INSERT INTO user_vision_credentials
+            (id, user_sub, user_email, provider, source, model, ciphertext, iv, key_version, key_hint, enabled, created_at, last_used_at, last_error)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, NULL, NULL)`
+        )
+        .bind(
+          crypto.randomUUID(),
+          input.userSub,
+          input.userEmail,
+          input.provider,
+          input.source,
+          input.model,
+          sealed.ciphertext,
+          sealed.iv,
+          KEY_VERSION,
+          keyHint(input.apiKey),
+          now
+        ),
+    ]);
     return {
       provider: input.provider,
       source: input.source,
@@ -204,9 +196,9 @@ export class VisionCredentialStore {
     const row = await this.db.prepare(
       `INSERT INTO vision_rate_limits (user_sub, window_start, request_count) VALUES (?, ?, 1)
        ON CONFLICT (user_sub) DO UPDATE SET
-         request_count = CASE WHEN window_start = excluded.window_start THEN request_count + 1 ELSE 1 END,
-         window_start = excluded.window_start
-       WHERE window_start != excluded.window_start OR request_count < 12
+         request_count = CASE WHEN excluded.window_start > window_start THEN 1 ELSE request_count + 1 END,
+         window_start = MAX(window_start, excluded.window_start)
+       WHERE excluded.window_start > window_start OR request_count < 12
        RETURNING request_count`
     ).bind(userSub, window).first<number>('request_count');
     return row !== null;
