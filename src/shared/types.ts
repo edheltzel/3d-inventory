@@ -95,6 +95,7 @@ export interface FilamentInput {
   printerLoad?: PrinterLoad;
   retireFilamentId?: string | null;
   expectedLocationId?: string | null;
+  expectedPrinterSpoolIds?: string[];
   photoUrl?: string | null;
   notes?: string;
   source?: FilamentSource;

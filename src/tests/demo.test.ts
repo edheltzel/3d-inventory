@@ -39,13 +39,13 @@ describe('browser-only demo', () => {
     const { api } = createDemoClient(memoryBackend());
     const printer = await api.createPrinter({ name: 'Swap printer', model: '', brand: '' });
     const loaded = await api.createFilament({ ...spool, colorName: 'Loaded', location: 'Test shelf / Bin' });
-    await api.updateFilament(loaded.id, { printerId: printer.id });
+    await api.updateFilament(loaded.id, { printerId: printer.id, printerLoad: 'swap' });
     const extra = await api.createFilament({ ...spool, colorName: 'Extra', printerId: printer.id, printerLoad: 'add' });
     const mounted = async () => (await api.listPrinters()).find((p) => p.id === printer.id)?.mountedFilaments.map((f) => f.id).sort();
     expect(await mounted()).toEqual([loaded.id, extra.id].sort());
 
     const incoming = await api.createFilament({ ...spool, colorName: 'Incoming' });
-    await api.updateFilament(incoming.id, { printerId: printer.id });
+    await api.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap' });
     expect(await mounted()).toEqual([incoming.id]);
     const [staged] = await api.listFilaments({ search: 'Loaded' });
     expect(staged).toMatchObject({ printerId: null, locationId: PUT_AWAY_LOCATION_ID, location: PUT_AWAY_LOCATION_NAME, lastLocationId: loaded.locationId });
@@ -62,8 +62,8 @@ describe('browser-only demo', () => {
     const incoming = await api.createFilament({ ...spool, colorName: 'Fresh' });
     const bystander = await api.createFilament({ ...spool, colorName: 'Bystander' });
 
-    await expect(api.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: bystander.id })).rejects.toThrow('no longer on this printer');
-    await api.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: usedUp.id });
+    await expect(api.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap', retireFilamentId: bystander.id })).rejects.toThrow('no longer on this printer');
+    await api.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap', retireFilamentId: usedUp.id });
     const ids = (await api.listFilaments()).map((f) => f.id);
     expect(ids).not.toContain(usedUp.id);
     expect(await backend.getPhoto(photo.filename)).toBeNull();

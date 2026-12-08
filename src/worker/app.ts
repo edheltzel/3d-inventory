@@ -54,6 +54,7 @@ const filamentCreateSchema = z.object({
   printerId: z.string().trim().nullable().optional(),
   printerLoad: z.enum(PRINTER_LOADS).optional(),
   retireFilamentId: z.string().trim().min(1).nullable().optional(),
+  expectedPrinterSpoolIds: z.array(z.string().trim().min(1)).max(100).optional(),
   photoUrl: z.string().trim().max(500).nullable().optional(),
   notes: z.string().max(2000).optional(),
   source: z.enum(['ai_vision', 'color_fallback', 'manual']).optional(),

@@ -9,5 +9,6 @@ CREATE TRIGGER spool_write_guards_abort INSTEAD OF INSERT ON spool_write_guards
 BEGIN
   SELECT RAISE(ABORT, 'spool_write_guard:stale') WHERE NEW.reason = 'stale';
   SELECT RAISE(ABORT, 'spool_write_guard:moved') WHERE NEW.reason = 'moved';
+  SELECT RAISE(ABORT, 'spool_write_guard:crowded') WHERE NEW.reason = 'crowded';
   SELECT RAISE(ABORT, 'spool_write_guard') WHERE 1;
 END;

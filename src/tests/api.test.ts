@@ -278,11 +278,11 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
     const { printer } = await (await app.request('/api/printers', json('POST', { name: 'Voron', brand: 'Voron', model: '2.4' }), env)).json() as { printer: { id: string } };
     const spool = { colorHex: '#FF0000', material: 'PLA' };
     const { filament: loaded } = await (await app.request('/api/filaments', json('POST', { ...spool, brand: 'Acme', colorName: 'Red', location: 'Garage / Rack' }), env)).json() as { filament: { id: string; locationId: string } };
-    await app.request('/api/filaments/' + loaded.id, json('PATCH', { printerId: printer.id }), env);
+    await app.request('/api/filaments/' + loaded.id, json('PATCH', { printerId: printer.id, printerLoad: 'swap' }), env);
     const { filament: incoming } = await (await app.request('/api/filaments', json('POST', { ...spool, brand: 'Acme', colorName: 'Blue' }), env)).json() as { filament: { id: string } };
 
     expect((await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, printerLoad: 'sideways' }), env)).status).toBe(400);
-    const swapped = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id }), env);
+    const swapped = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, printerLoad: 'swap' }), env);
     expect(swapped.status).toBe(200);
 
     const { printers } = await (await app.request('/api/printers', {}, env)).json() as { printers: Array<{ mountedFilaments: Array<{ id: string }> }> };
@@ -290,6 +290,21 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
     expect(await (await app.request('/api/filaments/' + loaded.id, {}, env)).json()).toMatchObject({
       filament: { printerId: null, location: 'To put away', locationId: 'to-put-away', lastLocationId: loaded.locationId },
     });
+  });
+
+  it('keeps both spools when an older app adds one to an occupied printer without printerLoad', async () => {
+    const json = (method: string, body: unknown) => ({
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const { printer } = await (await app.request('/api/printers', json('POST', { name: 'Voron', brand: 'Voron', model: '2.4' }), env)).json() as { printer: { id: string } };
+    const spool = { colorHex: '#FF0000', material: 'PLA', brand: 'Acme', printerId: printer.id };
+    const first = await app.request('/api/filaments', json('POST', { ...spool, colorName: 'Red' }), env);
+    const second = await app.request('/api/filaments', json('POST', { ...spool, colorName: 'Blue' }), env);
+    expect([first.status, second.status]).toEqual([201, 201]);
+    const { printers } = await (await app.request('/api/printers', {}, env)).json() as { printers: Array<{ mountedFilaments: Array<{ colorName: string }> }> };
+    expect(printers[0]?.mountedFilaments.map((entry) => entry.colorName).sort()).toEqual(['Blue', 'Red']);
   });
 
   it('answers a stale put back with 409 and leaves the remounted spool alone', async () => {
@@ -319,28 +334,28 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
     const create = async (body: object) =>
       ((await (await app.request('/api/filaments', json('POST', { colorHex: '#FF0000', material: 'PLA', brand: 'Acme', ...body }), env)).json()) as { filament: { id: string } }).filament;
     const { printer } = await (await app.request('/api/printers', json('POST', { name: 'Voron', brand: 'Voron', model: '2.4' }), env)).json() as { printer: { id: string } };
-    const usedUp = await create({ colorName: 'Empty', printerId: printer.id });
+    const usedUp = await create({ colorName: 'Empty', printerId: printer.id, printerLoad: 'swap' });
     const other = await create({ colorName: 'Other', printerId: printer.id, printerLoad: 'add' });
     const incoming = await create({ colorName: 'Fresh' });
     const bystander = await create({ colorName: 'Shelf' });
 
-    const stale = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, retireFilamentId: bystander.id }), env);
+    const stale = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, printerLoad: 'swap', retireFilamentId: bystander.id }), env);
     expect(stale.status).toBe(409);
-    const self = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, retireFilamentId: incoming.id }), env);
+    const self = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, printerLoad: 'swap', retireFilamentId: incoming.id }), env);
     expect(self.status).toBe(409);
     const extra = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, printerLoad: 'add', retireFilamentId: usedUp.id }), env);
     expect(extra.status).toBe(409);
     expect((await app.request('/api/filaments/' + bystander.id, {}, env)).status).toBe(200);
     expect((await app.request('/api/filaments/' + usedUp.id, {}, env)).status).toBe(200);
 
-    const swapped = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, retireFilamentId: usedUp.id }), env);
+    const swapped = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, printerLoad: 'swap', retireFilamentId: usedUp.id }), env);
     expect(swapped.status).toBe(200);
     expect((await app.request('/api/filaments/' + usedUp.id, {}, env)).status).toBe(404);
     expect(await (await app.request('/api/filaments/' + other.id, {}, env)).json()).toMatchObject({ filament: { locationId: 'to-put-away' } });
     const { printers } = await (await app.request('/api/printers', {}, env)).json() as { printers: Array<{ mountedFilaments: Array<{ id: string }> }> };
     expect(printers[0]?.mountedFilaments.map((entry) => entry.id)).toEqual([incoming.id]);
 
-    const again = await app.request('/api/filaments/' + bystander.id, json('PATCH', { printerId: printer.id, retireFilamentId: usedUp.id }), env);
+    const again = await app.request('/api/filaments/' + bystander.id, json('PATCH', { printerId: printer.id, printerLoad: 'swap', retireFilamentId: usedUp.id }), env);
     expect(again.status).toBe(409);
     expect((await app.request('/api/filaments/' + incoming.id, {}, env)).status).toBe(200);
   });

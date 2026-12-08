@@ -18,6 +18,7 @@ const MOVED_MESSAGE = 'That spool has moved since you loaded it. Refresh and try
 const GUARD_MESSAGES = {
   stale: STALE_MESSAGE,
   moved: MOVED_MESSAGE,
+  crowded: 'Another spool went on that printer since you opened this. Refresh and try again.',
 } as const;
 type GuardReason = keyof typeof GUARD_MESSAGES;
 import {
@@ -366,10 +367,25 @@ export class D1InventoryStore {
     }
     const putAway = await this.unloadStatements(printerId, existing.printerId, id, patch, now);
     const guarded = putAway.length > 0 || Boolean(expectedLocationId);
+    const placementSupplied = patch.printerId !== undefined || locationSupplied;
+    const placementColumns = placementSupplied
+      ? 'location = ?, location_id = ?, location_confirmed_at = ?, last_location_id = ?, printer_id = ?,'
+      : '';
+    const placementValues = placementSupplied
+      ? [location, locationId, locationConfirmedAt, lastLocationId, printerId]
+      : [];
 
     await this.guardedBatch([
       ...(guarded
-        ? [this.guardStatement('moved', 'id = ? AND printer_id IS ? AND location_id IS ?', id, existing.printerId, existing.locationId)]
+        ? [
+            this.guardStatement(
+              'moved',
+              'NOT EXISTS (SELECT 1 FROM filaments WHERE id = ? AND printer_id IS ? AND location_id IS ?)',
+              id,
+              existing.printerId,
+              existing.locationId
+            ),
+          ]
         : []),
       ...putAway,
       this.db
@@ -377,7 +393,7 @@ export class D1InventoryStore {
           `UPDATE filaments SET
             brand = ?, color_name = ?, color_hex = ?, color_family = ?, material = ?,
             diameter_mm = ?, fresh_weight_g = ?, remaining_weight_g = ?, quantity = ?,
-            location = ?, location_id = ?, location_confirmed_at = ?, last_location_id = ?, printer_id = ?, photo_url = ?, notes = ?, sourced_json = ?,
+            ${placementColumns} photo_url = ?, notes = ?, sourced_json = ?,
             updated_at = ?
           WHERE id = ?`
         )
@@ -391,11 +407,7 @@ export class D1InventoryStore {
           freshWeightG,
           remainingWeightG,
           quantity,
-          location,
-          locationId,
-          locationConfirmedAt,
-          lastLocationId,
-          printerId,
+          ...placementValues,
           photoUrl,
           notes,
           sourcedJson,
@@ -411,12 +423,24 @@ export class D1InventoryStore {
     printerId: string | null,
     previousPrinterId: string | null,
     keepId: string,
-    input: Pick<FilamentInput, 'printerLoad' | 'retireFilamentId'>,
+    input: Pick<FilamentInput, 'printerLoad' | 'retireFilamentId' | 'expectedPrinterSpoolIds'>,
     now: string
   ): Promise<D1PreparedStatement[]> {
     const retireId = input.retireFilamentId ?? null;
-    const swapping = Boolean(printerId) && printerId !== previousPrinterId && input.printerLoad !== 'add';
-    if (!retireId) return swapping && printerId ? this.putAwayStatements(printerId, keepId, now) : [];
+    const swapping = Boolean(printerId) && printerId !== previousPrinterId && input.printerLoad === 'swap';
+    const crowdGuard =
+      swapping && printerId && input.expectedPrinterSpoolIds
+        ? [
+            this.guardStatement(
+              'crowded',
+              'EXISTS (SELECT 1 FROM filaments WHERE printer_id = ? AND id != ? AND id NOT IN (SELECT value FROM json_each(?)))',
+              printerId,
+              keepId,
+              JSON.stringify(input.expectedPrinterSpoolIds)
+            ),
+          ]
+        : [];
+    if (!retireId) return swapping && printerId ? [...crowdGuard, ...(await this.putAwayStatements(printerId, keepId, now))] : [];
     if (!swapping || !printerId || retireId === keepId) {
       throw new SpoolSwapError('Only a spool coming off the printer can be deleted.');
     }
@@ -425,15 +449,16 @@ export class D1InventoryStore {
       throw new SpoolSwapError(STALE_MESSAGE);
     }
     return [
-      this.guardStatement('stale', 'id = ? AND printer_id = ?', retireId, printerId),
+      ...crowdGuard,
+      this.guardStatement('stale', 'NOT EXISTS (SELECT 1 FROM filaments WHERE id = ? AND printer_id = ?)', retireId, printerId),
       this.db.prepare('DELETE FROM filaments WHERE id = ?').bind(retireId),
       ...(await this.putAwayStatements(printerId, keepId, now)),
     ];
   }
 
-  private guardStatement(reason: GuardReason, condition: string, ...values: Array<string | null>): D1PreparedStatement {
+  private guardStatement(reason: GuardReason, failsWhen: string, ...values: Array<string | null>): D1PreparedStatement {
     return this.db
-      .prepare(`INSERT INTO spool_write_guards (reason) SELECT ? WHERE NOT EXISTS (SELECT 1 FROM filaments WHERE ${condition})`)
+      .prepare(`INSERT INTO spool_write_guards (reason) SELECT ? WHERE ${failsWhen}`)
       .bind(reason, ...values);
   }
 

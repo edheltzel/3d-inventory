@@ -180,11 +180,15 @@ export class DemoInventory {
     printerId: string | null,
     previousPrinterId: string | null,
     keepId: string,
-    input: Pick<FilamentInput, 'printerLoad' | 'retireFilamentId'>,
+    input: Pick<FilamentInput, 'printerLoad' | 'retireFilamentId' | 'expectedPrinterSpoolIds'>,
     now: string
   ): void {
     const retireId = input.retireFilamentId ?? null;
-    const swapping = Boolean(printerId) && printerId !== previousPrinterId && input.printerLoad !== 'add';
+    const swapping = Boolean(printerId) && printerId !== previousPrinterId && input.printerLoad === 'swap';
+    const expected = input.expectedPrinterSpoolIds;
+    if (swapping && expected && this.state.filaments.some((f) => f.printerId === printerId && f.id !== keepId && !expected.includes(f.id))) {
+      throw new DemoError('Another spool went on that printer since you opened this. Refresh and try again.');
+    }
     if (retireId && (!swapping || retireId === keepId)) {
       throw new DemoError('Only a spool coming off the printer can be deleted.');
     }

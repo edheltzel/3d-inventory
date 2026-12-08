@@ -97,12 +97,12 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
     const loaded = await store.createFilament({
       brand: 'Prusament', colorName: 'Prusa Orange', colorHex: '#F97316', material: 'PETG', locationId: shelf?.id,
     });
-    const onPrinter = await store.updateFilament(loaded.id, { printerId: printer.id });
+    const onPrinter = await store.updateFilament(loaded.id, { printerId: printer.id, printerLoad: 'swap' });
     expect(onPrinter).toMatchObject({ printerId: printer.id, locationId: null, lastLocationId: shelf?.id });
 
     const incoming = await store.createFilament({ brand: 'Polymaker', colorName: 'Teal', colorHex: '#0D9488', material: 'PLA' });
     const batch = vi.spyOn(db, 'batch');
-    const swapped = await store.updateFilament(incoming.id, { printerId: printer.id });
+    const swapped = await store.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap' });
     expect(batch).toHaveBeenCalledTimes(1);
     expect(swapped).toMatchObject({ printerId: printer.id, location: 'Prusa MK4S' });
 
@@ -123,23 +123,23 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
 
   it('deletes the selected outgoing spool in the same batch as the mount and leaves everything else alone on a stale pick', async () => {
     const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
-    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id });
+    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id, printerLoad: 'swap' });
     const incoming = await store.createFilament({ brand: 'Polymaker', colorName: 'Teal', colorHex: '#0D9488', material: 'PLA' });
     const stale = await store.createFilament({ brand: 'Polymaker', colorName: 'Stale', colorHex: '#0D9488', material: 'PLA' });
 
-    await expect(store.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: stale.id })).rejects.toThrow('no longer on this printer');
+    await expect(store.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap', retireFilamentId: stale.id })).rejects.toThrow('no longer on this printer');
     expect(await store.getFilamentById(stale.id)).not.toBeNull();
     expect((await store.getFilamentById(incoming.id))?.printerId).toBeNull();
 
     const batch = vi.spyOn(db, 'batch');
-    const swapped = await store.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: usedUp.id });
+    const swapped = await store.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap', retireFilamentId: usedUp.id });
     expect(batch).toHaveBeenCalledTimes(1);
     expect(swapped?.printerId).toBe(printer.id);
     expect(await store.getFilamentById(usedUp.id)).toBeNull();
     expect((await store.listLocations()).some((location) => location.id === PUT_AWAY_LOCATION_ID)).toBe(false);
 
     const created = await store.createFilament({
-      brand: 'Bambu', colorName: 'Next', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, retireFilamentId: incoming.id,
+      brand: 'Bambu', colorName: 'Next', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, printerLoad: 'swap', retireFilamentId: incoming.id,
     });
     expect(await store.getFilamentById(incoming.id)).toBeNull();
     expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id)).toEqual([created.id]);
@@ -147,7 +147,7 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
 
   it('rejects a used-up delete when a competing swap took that spool off first, and changes nothing', async () => {
     const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
-    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id });
+    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id, printerLoad: 'swap' });
     const incoming = await store.createFilament({ brand: 'Polymaker', colorName: 'Teal', colorHex: '#0D9488', material: 'PLA' });
     const competitor = await store.createFilament({ brand: 'Hatchbox', colorName: 'White', colorHex: '#FFFFFF', material: 'PLA' });
     const read = store.getFilamentById.bind(store);
@@ -156,12 +156,12 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
       const found = await read(id);
       if (id === usedUp.id && !raced) {
         raced = true;
-        await store.updateFilament(competitor.id, { printerId: printer.id });
+        await store.updateFilament(competitor.id, { printerId: printer.id, printerLoad: 'swap' });
       }
       return found;
     });
 
-    await expect(store.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: usedUp.id })).rejects.toThrow('no longer on this printer');
+    await expect(store.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap', retireFilamentId: usedUp.id })).rejects.toThrow('no longer on this printer');
     vi.restoreAllMocks();
     expect(await store.getFilamentById(usedUp.id)).toMatchObject({ printerId: null, locationId: PUT_AWAY_LOCATION_ID });
     expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id)).toEqual([competitor.id]);
@@ -178,7 +178,7 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
       return found;
     });
     await expect(store.createFilament({
-      brand: 'Bambu', colorName: 'Next', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, retireFilamentId: competitor.id,
+      brand: 'Bambu', colorName: 'Next', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, printerLoad: 'swap', retireFilamentId: competitor.id,
     })).rejects.toThrow('no longer on this printer');
     vi.restoreAllMocks();
     expect(await store.listFilaments()).toHaveLength(before);
@@ -200,7 +200,7 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
 
   it('rolls back the whole swap when the incoming spool is deleted mid-request', async () => {
     const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
-    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id });
+    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id, printerLoad: 'swap' });
     const other = await store.createFilament({
       brand: 'Prusament', colorName: 'Other', colorHex: '#F97316', material: 'PETG', printerId: printer.id, printerLoad: 'add',
     });
@@ -208,7 +208,7 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
     const mounted = async () => (await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id).sort();
 
     raceOn(usedUp.id, () => store.deleteFilament(incoming.id));
-    await expect(store.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: usedUp.id })).rejects.toThrow('Refresh and try again');
+    await expect(store.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap', retireFilamentId: usedUp.id })).rejects.toThrow('Refresh and try again');
     vi.restoreAllMocks();
     expect(await store.getFilamentById(usedUp.id)).toMatchObject({ printerId: printer.id });
     expect(await mounted()).toEqual([usedUp.id, other.id].sort());
@@ -217,7 +217,7 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
 
   it('rolls back the whole swap when the used-up spool is deleted mid-request', async () => {
     const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
-    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id });
+    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id, printerLoad: 'swap' });
     const other = await store.createFilament({
       brand: 'Prusament', colorName: 'Other', colorHex: '#F97316', material: 'PETG', printerId: printer.id, printerLoad: 'add',
     });
@@ -225,26 +225,73 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
     const mounted = async () => (await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id).sort();
 
     raceOn(usedUp.id, () => store.deleteFilament(usedUp.id));
-    await expect(store.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: usedUp.id })).rejects.toThrow('no longer on this printer');
+    await expect(store.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap', retireFilamentId: usedUp.id })).rejects.toThrow('no longer on this printer');
     vi.restoreAllMocks();
     expect(await mounted()).toEqual([other.id]);
     expect((await store.getFilamentById(incoming.id))?.printerId).toBeNull();
 
     raceOn(other.id, () => store.deleteFilament(other.id));
     await expect(store.createFilament({
-      brand: 'Bambu', colorName: 'Fresh', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, retireFilamentId: other.id,
+      brand: 'Bambu', colorName: 'Fresh', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, printerLoad: 'swap', retireFilamentId: other.id,
     })).rejects.toThrow('no longer on this printer');
     vi.restoreAllMocks();
     expect((await store.listFilaments()).map((spool) => spool.id)).toEqual([incoming.id]);
+  });
+
+  it('keeps the loaded spool when a request leaves out printerLoad, as an older app does', async () => {
+    const printer = await store.createPrinter({ name: 'Bambu X1C', brand: 'Bambu Lab', model: 'X1C' });
+    const loaded = await store.createFilament({ brand: 'Bambu', colorName: 'Black', colorHex: '#000000', material: 'PLA', printerId: printer.id });
+    const created = await store.createFilament({ brand: 'Bambu', colorName: 'White', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id });
+    const moved = await store.createFilament({ brand: 'Bambu', colorName: 'Red', colorHex: '#FF0000', material: 'PLA' });
+    await store.updateFilament(moved.id, { printerId: printer.id });
+    expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id).sort()).toEqual([loaded.id, created.id, moved.id].sort());
+    expect((await store.listLocations()).some((location) => location.id === PUT_AWAY_LOCATION_ID)).toBe(false);
+  });
+
+  it('keeps the placement a concurrent swap wrote when a notes-only edit lands after it', async () => {
+    const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
+    const loaded = await store.createFilament({ brand: 'Prusament', colorName: 'Orange', colorHex: '#F97316', material: 'PETG', printerId: printer.id });
+    const replacement = await store.createFilament({ brand: 'Polymaker', colorName: 'Teal', colorHex: '#0D9488', material: 'PLA' });
+    raceOn(loaded.id, () => store.updateFilament(replacement.id, { printerId: printer.id, printerLoad: 'swap' }));
+
+    const edited = await store.updateFilament(loaded.id, { notes: 'Dried 4h' });
+    vi.restoreAllMocks();
+    expect(edited).toMatchObject({ notes: 'Dried 4h', printerId: null, locationId: PUT_AWAY_LOCATION_ID });
+    expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id)).toEqual([replacement.id]);
+  });
+
+  it('rejects a swap when another spool went on the printer after the preview, and changes nothing', async () => {
+    const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
+    const previewed = await store.createFilament({ brand: 'Prusament', colorName: 'Orange', colorHex: '#F97316', material: 'PETG', printerId: printer.id });
+    const incoming = await store.createFilament({ brand: 'Polymaker', colorName: 'Teal', colorHex: '#0D9488', material: 'PLA' });
+    const unseen = await store.createFilament({
+      brand: 'Hatchbox', colorName: 'White', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, printerLoad: 'add',
+    });
+
+    await expect(store.updateFilament(incoming.id, {
+      printerId: printer.id, printerLoad: 'swap', expectedPrinterSpoolIds: [previewed.id],
+    })).rejects.toThrow('Another spool went on that printer');
+    expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id).sort()).toEqual([previewed.id, unseen.id].sort());
+    expect((await store.getFilamentById(incoming.id))?.printerId).toBeNull();
+
+    await expect(store.createFilament({
+      brand: 'Bambu', colorName: 'Fresh', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, printerLoad: 'swap', expectedPrinterSpoolIds: [unseen.id],
+    })).rejects.toThrow('Another spool went on that printer');
+
+    const swapped = await store.updateFilament(incoming.id, {
+      printerId: printer.id, printerLoad: 'swap', expectedPrinterSpoolIds: [previewed.id, unseen.id],
+    });
+    expect(swapped?.printerId).toBe(printer.id);
+    expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id)).toEqual([incoming.id]);
   });
 
   it('refuses a put back once the spool has left To put away', async () => {
     const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
     const shelf = await store.ensureLocationPath('Workshop / Shelf 2');
     const spool = await store.createFilament({ brand: 'Prusament', colorName: 'Orange', colorHex: '#F97316', material: 'PETG', locationId: shelf?.id });
-    await store.updateFilament(spool.id, { printerId: printer.id });
+    await store.updateFilament(spool.id, { printerId: printer.id, printerLoad: 'swap' });
     const incoming = await store.createFilament({ brand: 'Polymaker', colorName: 'Teal', colorHex: '#0D9488', material: 'PLA' });
-    await store.updateFilament(incoming.id, { printerId: printer.id });
+    await store.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap' });
     expect((await store.getFilamentById(spool.id))?.locationId).toBe(PUT_AWAY_LOCATION_ID);
 
     await store.updateFilament(spool.id, { printerId: printer.id, printerLoad: 'add' });
@@ -258,13 +305,13 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
 
   it('loads an additional spool when asked and swaps on create', async () => {
     const printer = await store.createPrinter({ name: 'Bambu X1C', brand: 'Bambu Lab', model: 'X1C' });
-    const first = await store.createFilament({ brand: 'Bambu', colorName: 'Black', colorHex: '#000000', material: 'PLA', printerId: printer.id });
+    const first = await store.createFilament({ brand: 'Bambu', colorName: 'Black', colorHex: '#000000', material: 'PLA', printerId: printer.id, printerLoad: 'swap' });
     const second = await store.createFilament({
       brand: 'Bambu', colorName: 'White', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, printerLoad: 'add',
     });
     expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id).sort()).toEqual([first.id, second.id].sort());
 
-    const third = await store.createFilament({ brand: 'Bambu', colorName: 'Red', colorHex: '#FF0000', material: 'PLA', printerId: printer.id });
+    const third = await store.createFilament({ brand: 'Bambu', colorName: 'Red', colorHex: '#FF0000', material: 'PLA', printerId: printer.id, printerLoad: 'swap' });
     expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id)).toEqual([third.id]);
     expect(await store.getFilamentById(first.id)).toMatchObject({ locationId: PUT_AWAY_LOCATION_ID, lastLocationId: null });
     expect(await store.getFilamentById(second.id)).toMatchObject({ locationId: PUT_AWAY_LOCATION_ID });
