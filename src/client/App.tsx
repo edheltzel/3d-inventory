@@ -185,6 +185,7 @@ export function App() {
     const entry = weightQueue.current.get(filamentId);
     if (!entry) return;
     entry.undoTo = null;
+    entry.toastOpen = false;
     toast.dismiss(weightToastId(filamentId, entry.toastKey));
   };
 
@@ -227,6 +228,7 @@ export function App() {
     if (!filamentsRef.current.some((item) => item.id === filamentId)) return;
     const target = entry.undoTo;
     entry.undoTo = null;
+    entry.toastOpen = false;
     queueWeight(filamentId, () => target, (saved) =>
       showToast(`${saved.brand} ${saved.colorName}: back to ${saved.remainingWeightG} g`));
   };
