@@ -25,7 +25,7 @@ import {
 } from './photos';
 import { seedSampleWorkshop } from './seed';
 import { analyzeFilamentPhoto, buildFallbackVisionResult, getVisionConfigStatus } from './vision';
-import { configStatusFor, loadUserVisionContext, registerVisionCredentialRoutes, unlockUserCredential } from './visionRoutes';
+import { configStatusFor, loadUserVisionContext, recordCredentialUse, registerVisionCredentialRoutes, unlockUserCredential } from './visionRoutes';
 
 export interface WorkerAppOptions {
   fetchFn?: typeof fetch;
@@ -193,7 +193,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
 
   const configHandler: Handler<{ Bindings: WorkerEnv }> = async (c) => {
     c.header('Cache-Control', 'no-store');
-    return c.json(configStatusFor(c.env, await loadUserVisionContext(c, fetchFn)));
+    return c.json(await configStatusFor(c.env, await loadUserVisionContext(c, fetchFn)));
   };
   app.get('/api/config', configHandler);
   app.get('/api/config/status', configHandler);
@@ -304,13 +304,14 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
 
     const input = { imageBase64, mimeType, fallbackColorHex, fallbackColorName };
     const userCredential = await unlockUserCredential(context);
-    if (userCredential && context.identity && context.active) {
+    if (userCredential) {
       const result = await analyzeFilamentPhoto(input, c.env, fetchFn, userCredential);
-      await context.store.recordUse(context.identity.sub, context.active, result.notice);
+      await recordCredentialUse(context, result.notice);
       return c.json(result);
     }
     if (context.active) {
-      return c.json(buildFallbackVisionResult(input, 'Could not unlock your saved key. Color only was used. Add the key again in AI vision settings.'));
+      if (context.kek) await recordCredentialUse(context, 'The saved key could not be unlocked. Add it again.');
+      return c.json(buildFallbackVisionResult(input, 'Could not unlock your saved key. Color only was used. Open AI vision settings to see your options.'));
     }
     return c.json(await analyzeFilamentPhoto(input, c.env, fetchFn));
   });

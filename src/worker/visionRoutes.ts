@@ -56,27 +56,44 @@ async function loadKek(env: WorkerEnv): Promise<CryptoKey | null> {
   }
 }
 
-export async function loadUserVisionContext(c: WorkerContext, fetchFn: typeof fetch): Promise<UserVisionContext> {
+async function loadVisionStorage(c: WorkerContext, fetchFn: typeof fetch): Promise<Omit<UserVisionContext, 'active'>> {
   const identity = await resolveIdentity(c.req.raw, c.env, fetchFn);
   const kek = await loadKek(c.env);
   const store = new VisionCredentialStore(c.env.DB);
-  const active = identity ? await store.active(identity.sub) : null;
-  return { identity, kek, store, active };
+  return { identity, kek, store };
 }
 
-export function configStatusFor(env: WorkerEnv, context: UserVisionContext) {
-  if (context.active && !context.kek) return getVisionConfigStatus();
-  return getVisionConfigStatus(env, context.active?.provider ?? null);
+export async function loadUserVisionContext(c: WorkerContext, fetchFn: typeof fetch): Promise<UserVisionContext> {
+  const context = await loadVisionStorage(c, fetchFn);
+  const active = context.identity ? await context.store.active(context.identity.sub) : null;
+  return { ...context, active };
+}
+
+export async function configStatusFor(env: WorkerEnv, context: UserVisionContext) {
+  if (!context.active) return getVisionConfigStatus(env);
+  const credential = await unlockUserCredential(context);
+  return credential
+    ? getVisionConfigStatus(env, credential.provider)
+    : { ...getVisionConfigStatus(), savedVisionKeyUnreadable: true };
+}
+
+export async function recordCredentialUse(context: UserVisionContext, notice: string | null): Promise<void> {
+  const { identity, active, store } = context;
+  if (!identity || !active) return;
+  try {
+    await store.recordUse(identity.sub, active, notice);
+  } catch {
+    console.warn('Could not record vision credential usage');
+  }
 }
 
 export async function unlockUserCredential(context: UserVisionContext): Promise<VisionCredential | null> {
-  const { identity, kek, active, store } = context;
+  const { identity, kek, active } = context;
   if (!identity || !kek || !active) return null;
   try {
     const apiKey = await openSecret(kek, active.sealed, credentialAad(identity.sub, active.provider));
     return { provider: active.provider, apiKey, model: active.model, source: 'user' };
   } catch {
-    await store.recordUse(identity.sub, active, 'The saved key could not be unlocked. Add it again.');
     return null;
   }
 }
@@ -138,16 +155,18 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
   });
 
   app.get('/api/me/vision-credential', async (c) => {
-    const context = await loadUserVisionContext(c, fetchFn);
+    const context = await loadVisionStorage(c, fetchFn);
     const credentials = context.identity ? await context.store.list(context.identity.sub) : [];
+    const active = credentials.find((credential) => credential.enabled) ?? null;
+    const { visionSource } = await configStatusFor(c.env, { ...context, active });
     const settings: VisionSettings = {
       signedIn: Boolean(context.identity),
       email: context.identity?.email ?? null,
       storageReady: Boolean(context.kek),
       serverConfigured: Boolean(serverVisionCredential(c.env)),
-      visionSource: configStatusFor(c.env, context).visionSource,
+      visionSource,
       credentials: credentials.map((credential) =>
-        summarizeCredential(credential, credential.provider === context.active?.provider)
+        summarizeCredential(credential, visionSource === 'user' && credential.provider === active?.provider)
       ),
     };
     return c.json(settings);

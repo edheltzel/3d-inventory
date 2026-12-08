@@ -171,6 +171,20 @@ describe('vision credentials', () => {
     expect(f.providerRequests).toHaveLength(2);
   });
 
+  it('reports a saved key as inactive after rotation without removing it', async () => {
+    const f = fixture();
+    expect((await f.save()).status).toBe(200);
+    f.env.CREDENTIALS_KEK = btoa('b'.repeat(32));
+    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'fallback', visionConfigured: false, savedVisionKeyUnreadable: true });
+    expect(await (await f.request(PATH)).json()).toMatchObject({
+      visionSource: 'fallback',
+      serverConfigured: true,
+      credentials: [{ provider: 'openai', active: false }],
+    });
+    expect((await f.request(`${PATH}/openai`, alice, { method: 'DELETE' })).status).toBe(200);
+    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'server' });
+  });
+
   it('limits signed-in photo requests before they reach a billable provider', async () => {
     const f = fixture();
     const original = Date.now;
@@ -210,6 +224,41 @@ describe('vision credentials', () => {
     expect(f.exchange).toHaveBeenCalledOnce();
     expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'user', provider: 'openrouter' });
     expect(f.providerRequests.at(-1)).toEqual({ url: 'https://openrouter.ai/api/v1/chat/completions', key: `Bearer ${ROUTER_KEY}` });
+  });
+});
+
+describe('usage metadata failures', () => {
+  it('keeps completed analysis and color fallback responses when credential metadata writes fail', async () => {
+    const f = fixture();
+    expect((await f.save()).status).toBe(200);
+    const prepare = f.env.DB.prepare.bind(f.env.DB);
+    let metadataWrites = 0;
+    f.env.DB.prepare = ((sql: string) => {
+      const statement = prepare(sql);
+      if (!sql.startsWith('UPDATE user_vision_credentials')) return statement;
+      return {
+        ...statement,
+        bind(...values: unknown[]) {
+          const bound = statement.bind(...values);
+          return {
+            ...bound,
+            async run() {
+              metadataWrites++;
+              throw new Error('usage metadata unavailable');
+            },
+          };
+        },
+      };
+    }) as D1Database['prepare'];
+    const completed = await f.photo();
+    expect(completed.status).toBe(200);
+    expect(await completed.json()).toMatchObject({ visionSource: 'user', provider: 'openai' });
+    expect(metadataWrites).toBe(1);
+    f.env.CREDENTIALS_KEK = btoa('b'.repeat(32));
+    const fallback = await f.photo();
+    expect(fallback.status).toBe(200);
+    expect(await fallback.json()).toMatchObject({ visionSource: 'fallback', provider: 'local_color' });
+    expect(metadataWrites).toBe(2);
   });
 });
 
