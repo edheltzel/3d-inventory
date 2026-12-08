@@ -320,6 +320,11 @@ export function FilamentFormModal({
       return;
     }
 
+    if (locationMode === 'printer' && !selectedPrinter) {
+      setError('Choose a printer, or switch to a storage location.');
+      return;
+    }
+
     if (retiring && !(await confirm(
       'Delete the used-up spool?',
       `${retiringName} (${retiring.material}) comes off ${selectedPrinter?.name} and is removed from your inventory instead of moving to ${putAwayPath}.`,
