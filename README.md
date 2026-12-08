@@ -210,7 +210,7 @@ Use `npm run build:demo` to build into `dist-demo/` and `npm run deploy:demo` to
 
 7. **Optional: keep your instance private with Cloudflare Access**:
    - Your deployed `*.workers.dev` or custom-domain URL is public by default. To keep your personal workshop inventory private while staying convenient on your phone, attach a custom domain in the Cloudflare Dashboard (**Workers & Pages → layerhouse → Settings → Domains & Routes**) and protect it with a free **Cloudflare Zero Trust Access** self-hosted application policy (e.g. one-time email PIN or Google/GitHub login restricted to your email).
-   - The account button in the header shows who is signed in through Access, with **Sign out** (`/cdn-cgi/access/logout`) and a **Sign in** link when nobody is. Locally, `ACCESS_DEV_USER` in `.dev.vars` stands in for the signed-in user.
+   - The account button in the header shows who is signed in through Access, with **Sign out** (`/cdn-cgi/access/logout`) and a **Sign in** link when nobody is. Locally, `ACCESS_DEV_USER` in `.dev.vars` stands in for the signed-in user, but only for requests to `localhost`, `127.0.0.1` or `[::1]`. `npm run dev` listens on loopback only. `npm run dev:lan` opens it to your network for phone testing; use it only on a trusted network, since anyone there can claim the dev user. When an Access session expires, the account sheet offers **Sign in again**.
 
 Parked, not in v1: OrcaSlicer + Klipper usage tracking (design spec, "Later / Parked").
 

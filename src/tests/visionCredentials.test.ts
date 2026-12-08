@@ -685,6 +685,9 @@ describe('account', () => {
     f.env.ACCESS_DEV_USER = 'dev@layerhouse.test';
     const local = await f.app.request('http://127.0.0.1:5180/api/me', {}, f.env);
     expect(await local.json()).toMatchObject({ signedIn: true, email: 'dev@layerhouse.test', via: 'local-dev', localHost: true });
+    for (const lanHost of ['192.168.1.20', '10.0.0.5', '172.16.4.2']) {
+      expect(await (await f.app.request(`http://${lanHost}:5173/api/me`, {}, f.env)).json()).toMatchObject({ signedIn: false, via: null, localHost: false });
+    }
     f.env.ACCESS_DEV_USER = undefined;
     expect(await (await f.app.request('http://127.0.0.1:5180/api/me', {}, f.env)).json()).toMatchObject({ signedIn: false, email: null, via: null, localHost: true });
   });
