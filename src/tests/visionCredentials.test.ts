@@ -46,15 +46,7 @@ function fixture({ redirectValidation = false } = {}) {
   });
   closeEnvs.push(close);
   const providerRequests: Array<{ url: string; key: string | null }> = [];
-  const stored = new Map<string, string>();
-  env.CACHE = {
-    async get(key) { return JSON.parse(stored.get(key) ?? 'null') as unknown; },
-    async put(key, value, options) {
-      expect(options?.expirationTtl).toBe(600);
-      stored.set(key, value);
-    },
-    async delete(key) { stored.delete(key); },
-  };
+
   let rejectVision = false;
   const exchange = vi.fn(async (_init: RequestInit | undefined) => Response.json({ key: ROUTER_KEY }));
   const validationRedirectModes: Array<RequestInit['redirect']> = [];
@@ -88,7 +80,7 @@ function fixture({ redirectValidation = false } = {}) {
   function photo(assertion: string | null = alice) {
     return request('/api/vision/analyze-filament', assertion, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ imageDataUrl: PHOTO }) });
   }
-  return { env, app, request, save, photo, providerRequests, validationRedirectModes, exchange, stored, breakVision: () => { rejectVision = true; } };
+  return { env, app, request, save, photo, providerRequests, validationRedirectModes, exchange, breakVision: () => { rejectVision = true; } };
 }
 
 describe('vision credentials', () => {
@@ -218,5 +210,69 @@ describe('vision credentials', () => {
     expect(f.exchange).toHaveBeenCalledOnce();
     expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'user', provider: 'openrouter' });
     expect(f.providerRequests.at(-1)).toEqual({ url: 'https://openrouter.ai/api/v1/chat/completions', key: `Bearer ${ROUTER_KEY}` });
+  });
+});
+
+describe('OpenRouter callback claim', () => {
+  it('lets only one of two concurrent callbacks with the same state exchange the code', async () => {
+    const f = fixture();
+    const started = await f.request(OPENROUTER_START_PATH);
+    const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+    const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+    const callback = `${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`;
+    const outcomes = await Promise.all([
+      f.request(callback, alice, { headers: { cookie } }),
+      f.request(callback, alice, { headers: { cookie } }),
+    ]);
+    expect(f.exchange).toHaveBeenCalledOnce();
+    expect(outcomes.map((response) => response.headers.get('Location')).sort()).toEqual([
+      '/?vision=connected',
+      '/?vision=expired',
+    ]);
+    expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'user', provider: 'openrouter' });
+  });
+});
+
+describe('OpenRouter callback expiry', () => {
+  it('refuses a callback after the ten minute attempt window without exchanging the code', async () => {
+    const f = fixture();
+    const started = await f.request(OPENROUTER_START_PATH);
+    const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+    const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 600_001);
+    try {
+      const late = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, alice, { headers: { cookie } });
+      expect(late.headers.get('Location')).toBe('/?vision=expired');
+      expect(f.exchange).not.toHaveBeenCalled();
+    } finally {
+      now.mockRestore();
+    }
+  });
+});
+
+describe('OpenRouter attempt storage', () => {
+  it('keeps no readable verifier at rest and sweeps abandoned attempts when a callback is claimed', async () => {
+    const f = fixture();
+    const assertion = await token('alice', { exp: '1h' });
+    const attempts = async () => (await f.env.DB.prepare('SELECT * FROM vision_oauth_attempts').all()).results;
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    try {
+      await f.request(OPENROUTER_START_PATH, assertion);
+      now.mockReturnValue(start + 300_000);
+      const started = await f.request(OPENROUTER_START_PATH, assertion);
+      const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+      const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+      const atRest = JSON.stringify(await attempts());
+      now.mockReturnValue(start + 600_001);
+      const complete = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, assertion, { headers: { cookie } });
+      expect(complete.headers.get('Location')).toBe('/?vision=connected');
+      const { code_verifier: verifier } = JSON.parse(String(f.exchange.mock.calls[0]?.[0]?.body)) as { code_verifier: string };
+      expect(verifier).toMatch(/^[a-zA-Z0-9_-]{43}$/);
+      expect(atRest).not.toContain(verifier);
+      expect(await attempts()).toEqual([]);
+    } finally {
+      now.mockRestore();
+    }
   });
 });
