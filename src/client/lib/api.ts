@@ -36,8 +36,15 @@ export const api = {
     return requestJson<ConfigStatus>('/api/config');
   },
 
-  getAccount(): Promise<AccountStatus> {
-    return requestJson('/api/me');
+  async getAccount(): Promise<AccountStatus> {
+    try {
+      return await requestJson<AccountStatus>('/api/me', { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    } catch (error) {
+      if (error instanceof RequestError && error.status === 401) {
+        return { signedIn: false, email: null, via: null, localHost: false, signInAvailable: true };
+      }
+      throw error;
+    }
   },
 
   signInUrl(): string {

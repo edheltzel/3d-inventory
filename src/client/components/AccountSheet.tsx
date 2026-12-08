@@ -45,7 +45,12 @@ export function AccountSheet({ account, loadError, onClose }: AccountSheetProps)
         <Button onPress={onClose} variant="ghost" size="icon" aria-label="Close account"><X aria-hidden="true" /></Button>
       </SheetHeader>
       <div className="safe-bottom space-y-4 overflow-y-auto px-5 pt-4 pb-5">
-        {loadError && <p role="alert" className="rounded-xl bg-down-soft px-3 py-2 text-sm text-down">Could not check who is signed in. Close and reopen to try again.</p>}
+        {loadError && (
+          <section className="space-y-2">
+            <p role="alert" className="rounded-xl bg-down-soft px-3 py-2 text-sm text-down">Could not check who is signed in. Your session may have ended.</p>
+            <LinkButton href={api.signInUrl()} className="w-full"><LogIn aria-hidden="true" /> Sign in again</LinkButton>
+          </section>
+        )}
         {!account && !loadError && <p role="status" className="text-sm text-muted-foreground">Checking sign-in…</p>}
         {account && (
           <>

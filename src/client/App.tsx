@@ -62,7 +62,9 @@ export function App() {
     api.getAccount().then((status) => {
       if (!stale) setAccount(status);
     }).catch(() => {
-      if (!stale) setAccountError(true);
+      if (stale) return;
+      setAccount(null);
+      setAccountError(true);
     });
     return () => { stale = true; };
   }, [accountOpen]);
