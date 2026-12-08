@@ -80,7 +80,7 @@ export function WorkshopNavigation({ section, spoolCount, overdueCount, onNaviga
       <header className="sticky top-0 z-30 bg-canvas/72 backdrop-blur-xl">
         <div className="mx-auto flex min-h-[72px] max-w-[1320px] items-center justify-between gap-4 px-4 sm:px-6 lg:pl-28 lg:pr-8">
           <a href={routeHref('filaments')} onClick={() => onNavigate('filaments')} className="flex min-w-0 items-center gap-3 rounded-lg">
-            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink text-subtle"><Disc3 size={20} aria-hidden="true" /></span>
+            <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-ink text-subtle"><svg viewBox="0 0 256 256" className="size-[22px]" fill="currentColor" fillRule="evenodd" aria-hidden="true"><path d="M22 83 Q22 68 37 68 H158 L185 41 H212 Q234 41 234 63 V173 Q234 188 219 188 H98 L71 215 H43 Q22 215 22 193 Z" /></svg></span>
             <span className="min-w-0 leading-tight">
               <span className="block truncate text-[15px] font-semibold tracking-tight text-ink">Layerhouse</span>
               <span className="block truncate text-xs text-faint">Filament, places and printers</span>
