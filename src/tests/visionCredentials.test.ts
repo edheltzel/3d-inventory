@@ -189,6 +189,23 @@ describe('vision credentials', () => {
     expect(f.providerRequests.at(-1)?.key).toBe('Bearer server-token');
   });
 
+  it('reports the same vision status on /api/health as on /api/config', async () => {
+    const f = fixture();
+    const vision = async (path: string, assertion: string | null) => {
+      const { visionConfigured, visionProvider, visionSource } = await (await f.request(path, assertion)).json() as Record<string, unknown>;
+      return { visionConfigured, visionProvider, visionSource };
+    };
+    expect(await vision('/api/health', null)).toEqual({ visionConfigured: false, visionProvider: 'fallback', visionSource: 'fallback' });
+    expect(await vision('/api/health', alice)).toEqual(await vision('/api/config', alice));
+    expect((await f.save()).status).toBe(200);
+    expect(await vision('/api/health', alice)).toEqual({ visionConfigured: true, visionProvider: 'openai', visionSource: 'user' });
+    f.env.SERVER_VISION_WITHOUT_ACCESS = 'true';
+    expect(await vision('/api/health', null)).toEqual({ visionConfigured: true, visionProvider: 'openai', visionSource: 'server' });
+    const health = await f.request('/api/health', null);
+    expect(health.headers.get('cache-control')).toBe('no-store');
+    expect(await health.json()).toMatchObject({ ok: true, isEmpty: true });
+  });
+
   it('limits unauthenticated server vision requests in one shared bucket', async () => {
     const f = fixture();
     f.env.SERVER_VISION_WITHOUT_ACCESS = 'true';

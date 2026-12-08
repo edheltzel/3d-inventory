@@ -24,7 +24,7 @@ import {
   servePhotoFromR2,
 } from './photos';
 import { seedSampleWorkshop } from './seed';
-import { analyzeFilamentPhoto, buildFallbackVisionResult, getVisionConfigStatus } from './vision';
+import { analyzeFilamentPhoto, buildFallbackVisionResult } from './vision';
 import {
   configStatusFor,
   loadUserVisionContext,
@@ -190,9 +190,10 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
 
   app.get('/api/health', async (c) => {
     const store = new D1InventoryStore(c.env.DB);
+    c.header('Cache-Control', 'no-store');
     return c.json({
       ok: true,
-      ...getVisionConfigStatus(c.env),
+      ...configStatusFor(c.env, await loadUserVisionContext(c, fetchFn)),
       isEmpty: await store.isEmpty(),
     });
   });
