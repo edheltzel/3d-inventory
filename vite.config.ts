@@ -20,6 +20,27 @@ function demoApi(): Plugin {
   };
 }
 
+function socialMetadata(demo: boolean): Plugin {
+  const url = demo ? 'https://layerhouse-demo.rainyday.workers.dev/' : 'https://github.com/edheltzel/layerhouse';
+  const title = demo ? 'Layerhouse demo · Try the filament tracker' : 'Layerhouse · Filament and printer inventory';
+  const description = demo
+    ? 'Try Layerhouse with sample spools, storage locations, and printers. No account or API key needed.'
+    : 'Self-hosted mobile-first 3D filament and printer inventory with camera capture and maintenance schedules.';
+
+  return {
+    name: 'layerhouse-social-metadata',
+    transformIndexHtml() {
+      return [
+        { tag: 'meta', attrs: { name: 'description', content: description } },
+        { tag: 'meta', attrs: { property: 'og:title', content: title } },
+        { tag: 'meta', attrs: { property: 'og:description', content: description } },
+        { tag: 'meta', attrs: { property: 'og:url', content: url } },
+        ...(demo ? [{ tag: 'link', attrs: { rel: 'canonical', href: url } }] : []),
+      ];
+    },
+  };
+}
+
 export default defineConfig(({ mode }) => {
   const demo = mode === 'demo';
   const appName = demo ? 'Layerhouse demo' : 'Layerhouse';
@@ -28,6 +49,7 @@ export default defineConfig(({ mode }) => {
       react(),
       tailwindcss(),
       demo && demoApi(),
+      socialMetadata(demo),
       VitePWA({
         registerType: 'prompt',
         injectRegister: false,
