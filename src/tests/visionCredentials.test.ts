@@ -60,6 +60,12 @@ function fixture({ redirectValidation = false } = {}) {
     providerRequests.push({ url, key });
     if (url.includes('/models')) return new Response(null, { status: key?.includes('chat-only') ? 403 : 200 });
     const body = JSON.parse(String(init?.body ?? '{}')) as { max_tokens?: number };
+    if (url === 'https://openrouter.ai/api/v1/key' || url === 'https://api.x.ai/v1/api-key') {
+      validationRedirectModes.push(init?.redirect);
+      if (redirectValidation) return Response.redirect('https://redirected-provider.test/v1', 307);
+      if (key?.includes('rejected')) return new Response(USER_KEY, { status: url.includes('x.ai') ? 400 : 401 });
+      return Response.json(url.includes('x.ai') ? { api_key_blocked: false, api_key_disabled: key?.includes('disabled') ?? false, team_blocked: false } : { data: {} });
+    }
     if (body.max_tokens === 1) {
       validationRedirectModes.push(init?.redirect);
       if (redirectValidation) return Response.redirect('https://redirected-provider.test/v1', 307);
@@ -69,6 +75,9 @@ function fixture({ redirectValidation = false } = {}) {
     }
     if (rejectVision) throw Error(`Untrusted provider error for ${USER_KEY}`);
     const content = JSON.stringify({ brand: 'Polymaker', material: 'PLA' });
+    if (url === 'https://api.x.ai/v1/responses') {
+      return Response.json({ output: [{ type: 'reasoning' }, { type: 'message', content: [{ type: 'output_text', text: content }] }] });
+    }
     return url.includes('anthropic.com')
       ? Response.json({ content: [{ type: 'text', text: content }] })
       : Response.json({ choices: [{ message: { content } }] });
@@ -143,6 +152,8 @@ describe('vision credentials', () => {
   it.each([
     ['openai', 'https://api.openai.com/v1/chat/completions'],
     ['anthropic', 'https://api.anthropic.com/v1/messages'],
+    ['openrouter', 'https://openrouter.ai/api/v1/key'],
+    ['xai', 'https://api.x.ai/v1/api-key'],
   ])('rejects a redirect during %s key validation without saving the key', async (provider, validationUrl) => {
     const f = fixture({ redirectValidation: true });
     const refused = await f.save(alice, { provider });
@@ -584,3 +595,76 @@ describe('OpenRouter start without key storage', () => {
     expect(started.headers.get('Set-Cookie')).toBeNull();
   });
 });
+
+describe('pasted OpenRouter and xAI keys', () => {
+  it.each([
+    ['openrouter', 'sk-or-v1-pasted-1234', 'https://openrouter.ai/api/v1/key', 'https://openrouter.ai/api/v1/chat/completions'],
+    ['xai', 'xai-pasted-key-1234', 'https://api.x.ai/v1/api-key', 'https://api.x.ai/v1/responses'],
+  ])('validates a %s key, saves it as BYOK, and runs vision through that provider', async (provider, apiKey, validationUrl, visionUrl) => {
+    const f = fixture();
+    const saved = await f.save(alice, { provider, apiKey });
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual({ provider, keyHint: '••••1234' });
+    expect(f.providerRequests.at(-1)).toEqual({ url: validationUrl, key: `Bearer ${apiKey}` });
+    expect(f.validationRedirectModes).toEqual(['manual']);
+    expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [{ provider, source: 'byok', active: true }] });
+    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'user', visionProvider: provider });
+    expect(await (await f.photo()).json()).toMatchObject({ visionSource: 'user', provider, mode: 'ai', detected: { brand: 'Polymaker', material: 'PLA' } });
+    expect(f.providerRequests.at(-1)).toEqual({ url: visionUrl, key: `Bearer ${apiKey}` });
+    expect(f.analysisRedirectModes).toEqual(['manual']);
+  });
+
+  it.each([
+    ['openrouter', 'sk-or-v1-rejected-0000'],
+    ['xai', 'xai-rejected-key-0000'],
+    ['xai', 'xai-disabled-key-0000'],
+  ])('refuses a %s key the provider will not accept (%s)', async (provider, apiKey) => {
+    const f = fixture();
+    const refused = await f.save(alice, { provider, apiKey });
+    expect(refused.status).toBe(400);
+    expect(await refused.text()).not.toContain(apiKey);
+    expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [] });
+  });
+
+  it('sends the xAI photo as a Responses API image with the JSON instructions', async () => {
+    const f = fixture();
+    let sent: Record<string, unknown> | null = null;
+    const app = createWorkerApp({
+      fetchFn: async (input, init) => {
+        const url = String(input);
+        if (url === `https://${TEAM}/cdn-cgi/access/certs`) return Response.json(jwks);
+        if (url === 'https://api.x.ai/v1/api-key') return Response.json({ api_key_blocked: false, api_key_disabled: false, team_blocked: false });
+        sent = JSON.parse(String(init?.body));
+        return Response.json({ output: [{ type: 'message', content: [{ type: 'output_text', text: '{"brand":"Elegoo","material":"PETG"}' }] }] });
+      },
+    });
+    const call = (path: string, init: RequestInit = {}) => {
+      const headers = new Headers(init.headers);
+      headers.set('Cf-Access-Jwt-Assertion', alice);
+      return app.request(HOST + path, { ...init, headers }, f.env);
+    };
+    const json = { 'Content-Type': 'application/json' };
+    expect((await call(PATH, { method: 'PUT', headers: json, body: JSON.stringify({ provider: 'xai', apiKey: 'xai-shape-key-1234' }) })).status).toBe(200);
+    const result = await (await call('/api/vision/analyze-filament', { method: 'POST', headers: json, body: JSON.stringify({ imageDataUrl: PHOTO }) })).json();
+    expect(result).toMatchObject({ provider: 'xai', detected: { brand: 'Elegoo', material: 'PETG' } });
+    expect(sent).toMatchObject({
+      model: 'grok-4.7',
+      instructions: expect.stringContaining('Return ONLY a JSON object'),
+      input: [{ role: 'user', content: [{ type: 'input_image', image_url: PHOTO }, { type: 'input_text' }] }],
+    });
+  });
+
+  it('keeps an OpenRouter sign-in and a pasted OpenRouter key as one replaceable credential', async () => {
+    const f = fixture();
+    const started = await f.request(OPENROUTER_START_PATH);
+    const redirect = new URL(started.headers.get('location') ?? '');
+    const state = redirect.searchParams.get('state') ?? '';
+    const cookie = (started.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, alice, { headers: { cookie } });
+    expect(await (await f.request(PATH)).json()).toMatchObject({ credentials: [{ provider: 'openrouter', source: 'openrouter_oauth' }] });
+    expect((await f.save(alice, { provider: 'openrouter', apiKey: 'sk-or-v1-pasted-9999' })).status).toBe(200);
+    const { credentials } = await (await f.request(PATH)).json() as { credentials: unknown[] };
+    expect(credentials).toEqual([expect.objectContaining({ provider: 'openrouter', source: 'byok', keyHint: '••••9999' })]);
+  });
+});
+

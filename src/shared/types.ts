@@ -41,7 +41,7 @@ export const COLOR_FAMILY_LABELS: Record<ColorFamily, string> = {
 export type FilamentSource = 'ai_vision' | 'color_fallback' | 'manual';
 
 export interface FilamentSourcedData {
-  provider?: 'openai' | 'anthropic' | 'openrouter' | 'local_color' | 'manual';
+  provider?: 'openai' | 'anthropic' | 'openrouter' | 'xai' | 'local_color' | 'manual';
   detectedAt?: string;
   confidence?: 'high' | 'medium' | 'low';
   brand?: string | null;
@@ -187,7 +187,7 @@ export type VisionSource = 'user' | 'server' | 'fallback';
 
 export interface VisionAnalysisResult {
   mode: 'ai' | 'fallback';
-  provider: 'openai' | 'anthropic' | 'openrouter' | 'local_color';
+  provider: 'openai' | 'anthropic' | 'openrouter' | 'xai' | 'local_color';
   visionSource?: VisionSource;
   notice: string | null;
   confidence: 'high' | 'medium' | 'low';
@@ -205,11 +205,11 @@ export interface VisionAnalysisResult {
 export interface ConfigStatus {
   visionConfigured: boolean;
   savedVisionKeyUnreadable?: boolean;
-  visionProvider: 'openai' | 'anthropic' | 'openrouter' | 'fallback';
+  visionProvider: 'openai' | 'anthropic' | 'openrouter' | 'xai' | 'fallback';
   visionSource: VisionSource;
 }
 
-export type VisionCredentialProvider = 'openai' | 'anthropic' | 'openrouter';
+export type VisionCredentialProvider = 'openai' | 'anthropic' | 'openrouter' | 'xai';
 export type VisionCredentialSource = 'byok' | 'openrouter_oauth';
 
 export interface VisionCredentialSummary {

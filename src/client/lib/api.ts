@@ -40,7 +40,7 @@ export const api = {
   },
 
   saveVisionCredential(input: {
-    provider: 'openai' | 'anthropic';
+    provider: VisionCredentialProvider;
     apiKey: string;
   }): Promise<Pick<VisionCredentialSummary, 'provider' | 'keyHint'>> {
     return requestJson('/api/me/vision-credential', {

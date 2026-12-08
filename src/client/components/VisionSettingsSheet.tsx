@@ -23,7 +23,19 @@ const providerLabels: Record<VisionCredentialProvider, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic',
   openrouter: 'OpenRouter',
+  xai: 'Grok (xAI)',
 };
+
+const keyPlaceholders: Record<VisionCredentialProvider, string> = {
+  openai: 'sk-…',
+  anthropic: 'sk-ant-…',
+  openrouter: 'sk-or-v1-…',
+  xai: 'xai-…',
+};
+
+function isProvider(value: string): value is VisionCredentialProvider {
+  return value in providerLabels;
+}
 
 const redirectMessages: Record<VisionRedirectOutcome, string> = {
   connected: 'OpenRouter is connected. Photo analysis uses your OpenRouter credits.',
@@ -43,7 +55,7 @@ export function VisionSettingsSheet({ redirectOutcome, onClose, onConfigChange }
   const keyId = useId();
   const [settings, setSettings] = useState<VisionSettings | null>(null);
   const [loadError, setLoadError] = useState(false);
-  const [provider, setProvider] = useState<'openai' | 'anthropic'>('openai');
+  const [provider, setProvider] = useState<VisionCredentialProvider>('openai');
   const [apiKey, setApiKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -140,20 +152,22 @@ export function VisionSettingsSheet({ redirectOutcome, onClose, onConfigChange }
                   <p className="text-xs text-muted-foreground">OpenRouter bills your own credits. Review the spending cap when you connect.</p>
                 </section>
                 <form onSubmit={saveKey} className="space-y-3 border-t border-line pt-4">
-                  <h3 className="flex items-center gap-2 text-sm font-semibold"><KeyRound size={16} aria-hidden="true" /> Use my own OpenAI or Anthropic key</h3>
+                  <h3 className="flex items-center gap-2 text-sm font-semibold"><KeyRound size={16} aria-hidden="true" /> Use my own API key</h3>
                   <Field>
                     <FieldLabel htmlFor={providerId}>Provider</FieldLabel>
                     <NativeSelect id={providerId} value={provider} disabled={busy} onChange={(event) => {
-                      setProvider(event.target.value === 'anthropic' ? 'anthropic' : 'openai');
+                      if (isProvider(event.target.value)) setProvider(event.target.value);
                       setApiKey('');
                     }}>
                       <NativeSelectOption value="openai">OpenAI</NativeSelectOption>
                       <NativeSelectOption value="anthropic">Anthropic</NativeSelectOption>
+                      <NativeSelectOption value="openrouter">OpenRouter</NativeSelectOption>
+                      <NativeSelectOption value="xai">Grok (xAI)</NativeSelectOption>
                     </NativeSelect>
                   </Field>
                   <Field>
                     <FieldLabel htmlFor={keyId}>API key</FieldLabel>
-                    <Input id={keyId} type="password" autoComplete="off" spellCheck={false} maxLength={400}
+                    <Input id={keyId} type="password" autoComplete="off" spellCheck={false} maxLength={400} placeholder={keyPlaceholders[provider]}
                       disabled={busy} value={apiKey} onChange={(event) => setApiKey(event.target.value)} />
                   </Field>
                   <Button type="submit" isPending={busy} isDisabled={apiKey.trim().length < 8} className="w-full">Save key</Button>

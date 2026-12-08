@@ -28,6 +28,8 @@ export const OPENROUTER_START_PATH = '/api/me/vision-credential/openrouter/start
 export const OPENROUTER_CALLBACK_PATH = '/api/me/vision-credential/openrouter/callback';
 const OPENROUTER_AUTH_URL = 'https://openrouter.ai/auth';
 const OPENROUTER_KEYS_URL = 'https://openrouter.ai/api/v1/auth/keys';
+const OPENROUTER_KEY_INFO_URL = 'https://openrouter.ai/api/v1/key';
+const XAI_KEY_INFO_URL = 'https://api.x.ai/v1/api-key';
 const VALIDATION_PROMPT = [{ role: 'user', content: 'Reply with OK.' }];
 const OAUTH_STATE_TTL_SECONDS = 600;
 const OAUTH_COOKIE = 'layerhouse_vision_oauth';
@@ -39,16 +41,17 @@ function oauthCookieName(state: string): string {
 }
 
 const byokSchema = z.object({
-  provider: z.enum(['openai', 'anthropic']),
+  provider: z.enum(['openai', 'anthropic', 'openrouter', 'xai']),
   apiKey: z.string().trim().min(8, 'Paste the whole API key.').max(400),
 });
 
-const providerSchema = z.enum(['openai', 'anthropic', 'openrouter']);
+const providerSchema = z.enum(['openai', 'anthropic', 'openrouter', 'xai']);
 
 const PROVIDER_NAMES: Record<VisionCredentialProvider, string> = {
   openai: 'OpenAI',
   anthropic: 'Anthropic',
   openrouter: 'OpenRouter',
+  xai: 'xAI',
 };
 
 export interface UserVisionContext {
@@ -131,38 +134,61 @@ async function pkceChallenge(verifier: string): Promise<string> {
   return base64Url(new Uint8Array(digest));
 }
 
+type PastedKeyProvider = z.infer<typeof byokSchema>['provider'];
+
+const VALIDATION_TIMEOUT_MS = 10_000;
+
+function validationRequest(provider: PastedKeyProvider, apiKey: string, fetchFn: typeof fetch): Promise<Response> {
+  const base = { redirect: 'manual', signal: AbortSignal.timeout(VALIDATION_TIMEOUT_MS) } as const;
+  switch (provider) {
+    case 'openai':
+      return fetchFn('https://api.openai.com/v1/chat/completions', {
+        ...base,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+        body: JSON.stringify({ model: DEFAULT_OPENAI_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
+      });
+    case 'anthropic':
+      return fetchFn('https://api.anthropic.com/v1/messages', {
+        ...base,
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({ model: DEFAULT_ANTHROPIC_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
+      });
+    case 'openrouter':
+      return fetchFn(OPENROUTER_KEY_INFO_URL, { ...base, method: 'GET', headers: { Authorization: `Bearer ${apiKey}` } });
+    case 'xai':
+      return fetchFn(XAI_KEY_INFO_URL, { ...base, method: 'GET', headers: { Authorization: `Bearer ${apiKey}` } });
+  }
+}
+
+async function keyBlocked(provider: PastedKeyProvider, response: Response): Promise<boolean> {
+  if (provider !== 'xai') return false;
+  const info = (await response.json().catch(() => null)) as Record<string, unknown> | null;
+  return !info || info.api_key_blocked === true || info.api_key_disabled === true || info.team_blocked === true;
+}
+
 async function validateProviderKey(
-  provider: 'openai' | 'anthropic',
+  provider: PastedKeyProvider,
   apiKey: string,
   fetchFn: typeof fetch
 ): Promise<{ ok: true } | { ok: false; status: 400 | 502; error: string }> {
   const name = PROVIDER_NAMES[provider];
   let response: Response;
   try {
-    response =
-      provider === 'openai'
-        ? await fetchFn('https://api.openai.com/v1/chat/completions', {
-            method: 'POST',
-            redirect: 'manual',
-            signal: AbortSignal.timeout(10_000),
-              headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-              body: JSON.stringify({ model: DEFAULT_OPENAI_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
-            })
-          : await fetchFn('https://api.anthropic.com/v1/messages', {
-            method: 'POST',
-              redirect: 'manual',
-            signal: AbortSignal.timeout(10_000),
-            headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-            body: JSON.stringify({ model: DEFAULT_ANTHROPIC_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
-          });
+    response = await validationRequest(provider, apiKey, fetchFn);
   } catch {
     return { ok: false, status: 502, error: `Could not reach ${name} to check the key. Try again.` };
   }
-  if (response.status === 401 || response.status === 403) {
+  const refused = response.status === 401 || response.status === 403 || (provider === 'xai' && response.status === 400);
+  if (refused) {
     return { ok: false, status: 400, error: `${name} did not accept that key.` };
   }
   if (!response.ok) {
     return { ok: false, status: 502, error: `${name} could not check the key right now (status ${response.status}).` };
+  }
+  if (await keyBlocked(provider, response)) {
+    return { ok: false, status: 400, error: `${name} says that key is blocked or disabled.` };
   }
   return { ok: true };
 }
@@ -203,7 +229,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
 
     const parsed = byokSchema.safeParse(await c.req.json().catch(() => null));
     if (!parsed.success) {
-      return c.json({ error: 'Choose OpenAI or Anthropic and enter a valid API key.' }, 400);
+      return c.json({ error: 'Choose a provider and enter a valid API key.' }, 400);
     }
     const { provider, apiKey } = parsed.data;
     const check = await validateProviderKey(provider, apiKey, fetchFn);

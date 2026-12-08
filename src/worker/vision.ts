@@ -242,8 +242,10 @@ export interface VisionCredential {
 export const DEFAULT_OPENAI_VISION_MODEL = 'gpt-4o-mini';
 export const DEFAULT_ANTHROPIC_VISION_MODEL = 'claude-haiku-4-5';
 export const DEFAULT_OPENROUTER_VISION_MODEL = 'openai/gpt-4o-mini';
+export const DEFAULT_XAI_VISION_MODEL = 'grok-4.7';
 const OPENAI_BASE_URL = 'https://api.openai.com/v1';
 const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
+const XAI_BASE_URL = 'https://api.x.ai/v1';
 
 class VisionUpstreamError extends Error {}
 
@@ -425,6 +427,60 @@ async function callAnthropicVision(
   return parseVisionJsonResponse(textBlock, 'anthropic', input.fallbackColorHex);
 }
 
+async function callXaiVision(
+  input: VisionAnalyzeInput,
+  credential: VisionCredential,
+  fetchFn: typeof fetch
+): Promise<VisionAnalysisResult> {
+  const response = await fetchFn(`${XAI_BASE_URL}/responses`, {
+    method: 'POST',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(30_000),
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${credential.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: credential.model || DEFAULT_XAI_VISION_MODEL,
+      instructions: VISION_SYSTEM_PROMPT,
+      reasoning: { effort: 'low' },
+      max_output_tokens: 350,
+      input: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'input_image',
+              image_url: `data:${input.mimeType};base64,${input.imageBase64}`,
+              detail: 'high',
+            },
+            {
+              type: 'input_text',
+              text: 'Analyze this 3D printer filament spool photo and return only the JSON object.',
+            },
+          ],
+        },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    throw new VisionUpstreamError(`xAI vision API responded with status ${response.status}`);
+  }
+
+  const data = (await response.json()) as {
+    output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+  };
+  const text = data.output
+    ?.flatMap((item) => (item.type === 'message' ? item.content ?? [] : []))
+    .find((part) => part.type === 'output_text')?.text;
+  if (!text) {
+    throw new Error('xAI vision API returned empty response');
+  }
+
+  return parseVisionJsonResponse(text, 'xai', input.fallbackColorHex);
+}
+
 export async function analyzeFilamentPhoto(
   input: VisionAnalyzeInput,
   env: VisionEnv = {},
@@ -447,7 +503,9 @@ export async function analyzeFilamentPhoto(
     const result =
       credential.provider === 'anthropic'
         ? await callAnthropicVision(input, credential, fetchFn)
-        : await callOpenAiCompatibleVision(input, credential, env, fetchFn);
+        : credential.provider === 'xai'
+          ? await callXaiVision(input, credential, fetchFn)
+          : await callOpenAiCompatibleVision(input, credential, env, fetchFn);
     return { ...result, visionSource: credential.source };
   } catch (err) {
     const message = err instanceof VisionUpstreamError ? err.message : 'Vision request failed';
