@@ -461,3 +461,34 @@ describe('OpenRouter key storage failure', () => {
     expect(f.exchange).toHaveBeenCalledOnce();
   });
 });
+
+describe('BYOK model choice', () => {
+  it('ignores a model override so a saved key always uses an image-capable default model', async () => {
+    const f = fixture();
+    const saved = await f.request(PATH, alice, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ provider: 'openai', apiKey: USER_KEY, model: 'gpt-audio-1.5' }),
+    });
+    expect(saved.status).toBe(200);
+    expect(await f.env.DB.prepare('SELECT model FROM user_vision_credentials').first('model')).toBeNull();
+  });
+});
+
+describe('OpenRouter attempt cleanup failure', () => {
+  it('still completes a claimed attempt when sweeping expired attempts fails', async () => {
+    const f = fixture();
+    const started = await f.request(OPENROUTER_START_PATH);
+    const state = new URL(started.headers.get('Location')!).searchParams.get('state')!;
+    const cookie = started.headers.get('Set-Cookie')!.split(';')[0]!;
+    const prepare = f.env.DB.prepare.bind(f.env.DB);
+    f.env.DB.prepare = ((sql: string) => {
+      const statement = prepare(sql);
+      if (!sql.startsWith('DELETE FROM vision_oauth_attempts WHERE expires_at')) return statement;
+      return { ...statement, bind: () => ({ async run() { throw new Error('sweep unavailable'); } }) };
+    }) as D1Database['prepare'];
+    const callback = await f.request(`${OPENROUTER_CALLBACK_PATH}?state=${state}&code=mock-code`, alice, { headers: { cookie } });
+    expect(callback.headers.get('Location')).toBe('/?vision=connected');
+    expect(f.exchange).toHaveBeenCalledOnce();
+  });
+});

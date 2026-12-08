@@ -242,7 +242,7 @@ export class VisionCredentialStore {
       )
       .bind(state, userSub, now)
       .first<SealedSecret>();
-    await this.sweepOAuth(now).run();
+    await this.sweepOAuth(now).run().catch(() => undefined);
     if (!sealed) return null;
     try {
       return await openSecret(kek, sealed, oauthVerifierAad(state, userSub));

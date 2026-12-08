@@ -15,6 +15,7 @@ import type {
   VisionCredentialSummary,
   VisionSettings,
 } from '../../shared/types';
+import { RequestError } from './request-error';
 
 async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
   const response = await fetch(url, init);
@@ -24,7 +25,7 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
       payload && typeof payload.error === 'string'
         ? payload.error
         : `Request failed (${response.status})`;
-    throw new Error(message);
+    throw new RequestError(message, response.status);
   }
   return payload as T;
 }
@@ -41,7 +42,6 @@ export const api = {
   saveVisionCredential(input: {
     provider: 'openai' | 'anthropic';
     apiKey: string;
-    model?: string;
   }): Promise<Pick<VisionCredentialSummary, 'provider' | 'keyHint'>> {
     return requestJson('/api/me/vision-credential', {
       method: 'PUT',

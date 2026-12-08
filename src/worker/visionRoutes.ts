@@ -41,7 +41,6 @@ function oauthCookieName(state: string): string {
 const byokSchema = z.object({
   provider: z.enum(['openai', 'anthropic']),
   apiKey: z.string().trim().min(8, 'Paste the whole API key.').max(400),
-  model: z.string().trim().max(120).regex(/^(?:[a-zA-Z0-9._:-]+)?$/).optional(),
 });
 
 const providerSchema = z.enum(['openai', 'anthropic', 'openrouter']);
@@ -135,7 +134,6 @@ async function pkceChallenge(verifier: string): Promise<string> {
 async function validateProviderKey(
   provider: 'openai' | 'anthropic',
   apiKey: string,
-  model: string | undefined,
   fetchFn: typeof fetch
 ): Promise<{ ok: true } | { ok: false; status: 400 | 502; error: string }> {
   const name = PROVIDER_NAMES[provider];
@@ -148,14 +146,14 @@ async function validateProviderKey(
             redirect: 'manual',
             signal: AbortSignal.timeout(10_000),
               headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
-              body: JSON.stringify({ model: model || DEFAULT_OPENAI_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
+              body: JSON.stringify({ model: DEFAULT_OPENAI_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
             })
           : await fetchFn('https://api.anthropic.com/v1/messages', {
             method: 'POST',
               redirect: 'manual',
             signal: AbortSignal.timeout(10_000),
             headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-            body: JSON.stringify({ model: model || DEFAULT_ANTHROPIC_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
+            body: JSON.stringify({ model: DEFAULT_ANTHROPIC_VISION_MODEL, max_tokens: 1, messages: VALIDATION_PROMPT }),
           });
   } catch {
     return { ok: false, status: 502, error: `Could not reach ${name} to check the key. Try again.` };
@@ -207,9 +205,8 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
     if (!parsed.success) {
       return c.json({ error: 'Choose OpenAI or Anthropic and enter a valid API key.' }, 400);
     }
-    const { provider, apiKey, model } = parsed.data;
-    if (model?.includes(apiKey)) return c.json({ error: 'The model field expects a model ID, not an API key.' }, 400);
-    const check = await validateProviderKey(provider, apiKey, model, fetchFn);
+    const { provider, apiKey } = parsed.data;
+    const check = await validateProviderKey(provider, apiKey, fetchFn);
     if (!check.ok) return c.json({ error: check.error }, check.status);
 
     const saved = await context.store.save({
@@ -217,7 +214,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
       userEmail: context.identity.email,
       provider,
       source: 'byok',
-      model: model || null,
+      model: null,
       apiKey,
       kek: context.kek,
     });

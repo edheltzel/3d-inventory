@@ -11,6 +11,7 @@ import {
 import { IS_DEMO } from '../lib/demo-mode';
 import type { ConfigStatus, VisionAnalysisResult } from '../../shared/types';
 import { api } from '../lib/api';
+import { RequestError } from '../lib/request-error';
 import {
   processPhotoFile,
   processPhotoFromCanvas,
@@ -144,15 +145,16 @@ export function CameraCaptureModal({
       });
       stopCameraStream();
       onFilamentCaptured?.({ photo, analysis });
-    } catch {
+    } catch (err) {
       stopCameraStream();
       onFilamentCaptured?.({
         photo,
         analysis: {
           mode: 'fallback',
           provider: 'local_color',
-          notice:
-            'Could not reach vision endpoint — extracted dominant color locally. Review details below.',
+          notice: err instanceof RequestError
+            ? `${err.message} The spool color was read locally. Review details below.`
+            : 'Could not reach vision endpoint — extracted dominant color locally. Review details below.',
           confidence: 'low',
           detected: {
             brand: '',
