@@ -180,6 +180,20 @@ describe('vision credentials', () => {
     expect(f.providerRequests).toHaveLength(2);
   });
 
+  it('reports a saved key as inactive after rotation without removing it', async () => {
+    const f = fixture();
+    expect((await f.save()).status).toBe(200);
+    f.env.CREDENTIALS_KEK = btoa('b'.repeat(32));
+    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'fallback', visionConfigured: false });
+    expect(await (await f.request(PATH)).json()).toMatchObject({
+      visionSource: 'fallback',
+      serverConfigured: true,
+      credentials: [{ provider: 'openai', active: false }],
+    });
+    expect((await f.request(`${PATH}/openai`, alice, { method: 'DELETE' })).status).toBe(200);
+    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'server' });
+  });
+
   it('limits signed-in photo requests before they reach a billable provider', async () => {
     const f = fixture();
     const original = Date.now;

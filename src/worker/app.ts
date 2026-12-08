@@ -193,7 +193,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
 
   const configHandler: Handler<{ Bindings: WorkerEnv }> = async (c) => {
     c.header('Cache-Control', 'no-store');
-    return c.json(configStatusFor(c.env, await loadUserVisionContext(c, fetchFn)));
+    return c.json(await configStatusFor(c.env, await loadUserVisionContext(c, fetchFn)));
   };
   app.get('/api/config', configHandler);
   app.get('/api/config/status', configHandler);
@@ -310,6 +310,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       return c.json(result);
     }
     if (context.active) {
+      if (context.kek) await recordCredentialUse(context, 'The saved key could not be unlocked. Add it again.');
       return c.json(buildFallbackVisionResult(input, 'Could not unlock your saved key. Color only was used. Add the key again in AI vision settings.'));
     }
     return c.json(await analyzeFilamentPhoto(input, c.env, fetchFn));
