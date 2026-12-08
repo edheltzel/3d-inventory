@@ -10,6 +10,9 @@
 VISION_PROVIDER=auto
 ACCESS_DEV_USER=dev@layerhouse.test
 
+# Without Cloudflare Access, the server key is used only when this is true:
+# SERVER_VISION_WITHOUT_ACCESS=true
+
 # To store personal keys in the local database, generate a separate dev secret:
 # openssl rand -base64 32
 # CREDENTIALS_KEK=

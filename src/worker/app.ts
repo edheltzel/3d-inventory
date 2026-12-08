@@ -24,8 +24,15 @@ import {
   servePhotoFromR2,
 } from './photos';
 import { seedSampleWorkshop } from './seed';
-import { analyzeFilamentPhoto, buildFallbackVisionResult, getVisionConfigStatus } from './vision';
-import { configStatusFor, loadUserVisionContext, recordCredentialUse, registerVisionCredentialRoutes, unlockUserCredential } from './visionRoutes';
+import { analyzeFilamentPhoto, buildFallbackVisionResult } from './vision';
+import {
+  configStatusFor,
+  loadUserVisionContext,
+  recordCredentialUse,
+  registerVisionCredentialRoutes,
+  unlockUserCredential,
+  visionRequester,
+} from './visionRoutes';
 
 export interface WorkerAppOptions {
   fetchFn?: typeof fetch;
@@ -184,9 +191,10 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
 
   app.get('/api/health', async (c) => {
     const store = new D1InventoryStore(c.env.DB);
+    c.header('Cache-Control', 'no-store');
     return c.json({
       ok: true,
-      ...getVisionConfigStatus(c.env),
+      ...(await configStatusFor(c.env, await loadUserVisionContext(c, fetchFn))),
       isEmpty: await store.isEmpty(),
     });
   });
@@ -257,10 +265,11 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
 
   app.post('/api/vision/analyze-filament', async (c) => {
     const context = await loadUserVisionContext(c, fetchFn);
-    if (!context.identity) {
+    const requester = visionRequester(context);
+    if (!requester) {
       return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
     }
-    if (!(await context.store.allowAnalysis(context.identity.sub))) {
+    if (!(await context.store.allowAnalysis(requester))) {
       c.header('Retry-After', '60');
       return c.json({ error: 'Too many photo analyses. Try again in a minute.' }, 429);
     }

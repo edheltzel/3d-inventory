@@ -45,7 +45,10 @@ export interface UserVisionContext {
   kek: CryptoKey | null;
   store: VisionCredentialStore;
   active: StoredVisionCredential | null;
+  serverVisionAllowed: boolean;
 }
+
+const ANONYMOUS_VISION_REQUESTER = 'layerhouse:anonymous';
 
 async function loadKek(env: WorkerEnv): Promise<CryptoKey | null> {
   if (!env.CREDENTIALS_KEK?.trim()) return null;
@@ -60,7 +63,13 @@ async function loadVisionStorage(c: WorkerContext, fetchFn: typeof fetch): Promi
   const identity = await resolveIdentity(c.req.raw, c.env, fetchFn);
   const kek = await loadKek(c.env);
   const store = new VisionCredentialStore(c.env.DB);
-  return { identity, kek, store };
+  const serverVisionAllowed = Boolean(identity) || c.env.SERVER_VISION_WITHOUT_ACCESS?.trim().toLowerCase() === 'true';
+  return { identity, kek, store, serverVisionAllowed };
+}
+
+export function visionRequester(context: UserVisionContext): string | null {
+  if (context.identity) return context.identity.sub;
+  return context.serverVisionAllowed ? ANONYMOUS_VISION_REQUESTER : null;
 }
 
 export async function loadUserVisionContext(c: WorkerContext, fetchFn: typeof fetch): Promise<UserVisionContext> {
@@ -70,7 +79,7 @@ export async function loadUserVisionContext(c: WorkerContext, fetchFn: typeof fe
 }
 
 export async function configStatusFor(env: WorkerEnv, context: UserVisionContext) {
-  if (!context.active) return getVisionConfigStatus(env);
+  if (!context.active) return getVisionConfigStatus(context.serverVisionAllowed ? env : {});
   const credential = await unlockUserCredential(context);
   return credential
     ? getVisionConfigStatus(env, credential.provider)
@@ -163,7 +172,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
       signedIn: Boolean(context.identity),
       email: context.identity?.email ?? null,
       storageReady: Boolean(context.kek),
-      serverConfigured: Boolean(serverVisionCredential(c.env)),
+      serverConfigured: context.serverVisionAllowed && Boolean(serverVisionCredential(c.env)),
       visionSource,
       credentials: credentials.map((credential) =>
         summarizeCredential(credential, visionSource === 'user' && credential.provider === active?.provider)

@@ -192,6 +192,8 @@ Use `npm run build:demo` to build into `dist-demo/` and `npm run deploy:demo` to
 
    Optional vars/secrets: `VISION_PROVIDER` (`auto` | `openai` | `anthropic`), `OPENAI_BASE_URL`, `VISION_MODEL` (default `gpt-4o-mini`), `ANTHROPIC_VISION_MODEL` (default `claude-haiku-4-5`).
 
+   The server key only analyzes photos for people signed in through Cloudflare Access (see the last step). To use it without Access, set the var `SERVER_VISION_WITHOUT_ACCESS=true`. Anyone who can reach the URL can then spend your key, up to 12 photos a minute shared across all of them. Personal keys always need Access.
+
 6. **Enable personal keys (optional)**: generate a separate 32-byte key with `openssl rand -base64 32`, save it in your secret manager, then enter it when prompted by `npx cf workers secrets update CREDENTIALS_KEK`. Never reuse the local key. Losing this secret requires users to add their keys again.
 
    In **AI vision settings**, connect OpenRouter or add an OpenAI or Anthropic API key. The newest saved key takes priority. Without a personal key, the app uses the server key or color only. If a personal key fails, the app uses color only without retrying on the server key. OpenRouter uses your own credits. Check the spending cap when connecting. Removing the key from Layerhouse does not revoke it on OpenRouter.
