@@ -106,7 +106,7 @@ Each section and spool has its own link (`#/filaments`, `#/filaments/<id>`, `#/l
 - Both views: an accordion tree, and a location QR per location. There is no floor-plan map.
 - Each location has a page with its spool count, the spools inside it and its sublocations, and Add spool here. Scan a location label in the app to open its page. Open its link directly to start a spool with that location selected.
 
-**Printers are locations.** Relocating a spool to a printer does **not** decrement inventory. A second spool on an occupied printer **prompts**. Location validity uses a **fixed one-month** nudge.
+**Printers are locations.** Relocating a spool to a printer does **not** decrement inventory. Putting a spool on an occupied printer **swaps** it: the editor names the spool coming off, and saving moves that spool to the built-in **To put away** location in the same write. Tick "Load as an additional spool" for AMS or MMU printers to keep both, or tick "is used up. Delete it instead" on the outgoing spool to delete it after a confirm, in the same write. A spool in To put away shows **Needs a home**; one tap puts it back in the storage location it had before it went on the printer. Location validity uses a **fixed one-month** nudge.
 
 ### 3. Open Filament Database is opt-in enrichment
 
@@ -122,7 +122,7 @@ New spools default to Workshop / Shelf 1 / Bin 1 unless you pick another storage
 - QR contents are the four fields above. Do not encode diameter, even though the spec's scan card and Size model mention diameter.
 - Locations are the standalone or nested location model above (accordion tree, location QR same as spool QR). The spec's looser location record (optional parent, optional QR, bin/shelf/drawer kinds) does not apply where it conflicts. The floor-plan default was dropped: the app ships the tree only.
 - OFD is opt-in enrichment plus a local cache. The spec's line that OFD sync is core and not optional does not apply.
-- Printers are locations. Move-to-printer does not decrement inventory. A second spool on an occupied printer prompts. The location-validity nudge is fixed at one month. Printers are not a separate "print farm rack" object type.
+- Printers are locations. Move-to-printer does not decrement inventory. A second spool on an occupied printer swaps the loaded one into To put away unless you load it as an additional spool. The location-validity nudge is fixed at one month. Printers are not a separate "print farm rack" object type.
 
 ## Where code goes
 

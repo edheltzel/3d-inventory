@@ -2,10 +2,11 @@ import { Hono, type Context, type Handler } from 'hono';
 import { z } from 'zod';
 import {
   FILAMENT_MATERIALS,
+  PRINTER_LOADS,
   PRINTER_STATUSES,
   type FilamentSourcedData,
 } from '../shared/types';
-import { D1InventoryStore, LocationError } from './db';
+import { D1InventoryStore, LocationError, SpoolSwapError } from './db';
 import { MAX_LOCATION_LEVELS, splitLocationPath } from '../shared/locations';
 import {
   lookupGtin, normalizeGtin, OFD_REFRESH_DAYS, OFD_REFRESH_INTERVALS,
@@ -51,13 +52,18 @@ const filamentCreateSchema = z.object({
   location: z.string().trim().max(400).optional(),
   locationId: z.string().trim().min(1).nullable().optional(),
   printerId: z.string().trim().nullable().optional(),
+  printerLoad: z.enum(PRINTER_LOADS).optional(),
+  retireFilamentId: z.string().trim().min(1).nullable().optional(),
+  expectedPrinterSpoolIds: z.array(z.string().trim().min(1)).max(100).optional(),
   photoUrl: z.string().trim().max(500).nullable().optional(),
   notes: z.string().max(2000).optional(),
   source: z.enum(['ai_vision', 'color_fallback', 'manual']).optional(),
   sourced: z.record(z.unknown()).nullable().optional(),
 });
 
-const filamentUpdateSchema = filamentCreateSchema.partial();
+const filamentUpdateSchema = filamentCreateSchema.partial().extend({
+  expectedLocationId: z.string().trim().min(1).nullable().optional(),
+});
 
 const printerCreateSchema = z.object({
   name: z.string().trim().min(1, 'Printer name is required').max(120),
@@ -402,10 +408,14 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       return c.json({ error: 'Referenced printer does not exist' }, 400);
     }
 
+    const retiring = data.retireFilamentId ? await store.getFilamentById(data.retireFilamentId) : null;
     const filament = await store.createFilament({
       ...data,
       sourced: (data.sourced ?? null) as FilamentSourcedData | null,
     });
+    if (retiring && !(await store.getFilamentById(retiring.id))) {
+      await deletePhotoFromR2(c.env.PHOTOS, retiring.photoUrl);
+    }
     return c.json({ filament }, 201);
   });
 
@@ -434,10 +444,14 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       return c.json({ error: 'Filament not found' }, 404);
     }
 
+    const retiring = data.retireFilamentId ? await store.getFilamentById(data.retireFilamentId) : null;
     const updated = await store.updateFilament(id, {
       ...data,
       sourced: undefined,
     });
+    if (retiring && !(await store.getFilamentById(retiring.id))) {
+      await deletePhotoFromR2(c.env.PHOTOS, retiring.photoUrl);
+    }
 
     if (
       data.photoUrl !== undefined &&
@@ -731,6 +745,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   });
 
   app.onError((err, c) => {
+    if (err instanceof SpoolSwapError) return c.json({ error: err.message }, 409);
     if (err instanceof PhotoValidationError || err instanceof LocationError) {
       return c.json({ error: err.message }, 400);
     }

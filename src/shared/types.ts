@@ -40,6 +40,9 @@ export const COLOR_FAMILY_LABELS: Record<ColorFamily, string> = {
 
 export type FilamentSource = 'ai_vision' | 'color_fallback' | 'manual';
 
+export const PRINTER_LOADS = ['swap', 'add'] as const;
+export type PrinterLoad = (typeof PRINTER_LOADS)[number];
+
 export interface FilamentSourcedData {
   provider?: 'openai' | 'anthropic' | 'openrouter' | 'xai' | 'local_color' | 'manual';
   detectedAt?: string;
@@ -67,6 +70,7 @@ export interface Filament {
   location: string;
   locationId: string | null;
   locationConfirmedAt: string | null;
+  lastLocationId: string | null;
   printerId: string | null;
   photoUrl: string | null;
   notes: string;
@@ -88,6 +92,10 @@ export interface FilamentInput {
   location?: string;
   locationId?: string | null;
   printerId?: string | null;
+  printerLoad?: PrinterLoad;
+  retireFilamentId?: string | null;
+  expectedLocationId?: string | null;
+  expectedPrinterSpoolIds?: string[];
   photoUrl?: string | null;
   notes?: string;
   source?: FilamentSource;
