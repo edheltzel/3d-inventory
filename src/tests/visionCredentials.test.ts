@@ -560,3 +560,14 @@ describe('OpenRouter callback storage failure', () => {
     expect(f.exchange).not.toHaveBeenCalled();
   });
 });
+
+describe('OpenRouter start storage failure', () => {
+  it('redirects with a failure outcome and sets no cookie when the attempt cannot be stored', async () => {
+    const f = fixture();
+    await f.env.DB.prepare('DROP TABLE vision_oauth_attempts').run();
+    const started = await f.request(OPENROUTER_START_PATH);
+    expect(started.status).toBe(302);
+    expect(started.headers.get('Location')).toBe('/?vision=failed');
+    expect(started.headers.get('Set-Cookie')).toBeNull();
+  });
+});

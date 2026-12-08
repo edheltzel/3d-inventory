@@ -232,13 +232,22 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
   });
 
   app.get(OPENROUTER_START_PATH, async (c) => {
-    const context = await loadUserVisionContext(c, fetchFn);
+    let context: UserVisionContext;
+    try {
+      context = await loadUserVisionContext(c, fetchFn);
+    } catch {
+      return settingsRedirect(c, 'failed');
+    }
     if (!context.identity) return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
     if (!context.kek) return c.json({ error: 'Key storage is not set up on this server.' }, 503);
 
     const state = randomToken();
     const verifier = randomToken();
-    await context.store.beginOAuth(state, context.identity.sub, verifier, OAUTH_STATE_TTL_SECONDS, context.kek);
+    try {
+      await context.store.beginOAuth(state, context.identity.sub, verifier, OAUTH_STATE_TTL_SECONDS, context.kek);
+    } catch {
+      return settingsRedirect(c, 'failed');
+    }
 
     const authUrl = new URL(OPENROUTER_AUTH_URL);
     authUrl.searchParams.set('callback_url', new URL(OPENROUTER_CALLBACK_PATH, c.req.url).toString());
