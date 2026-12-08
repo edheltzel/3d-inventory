@@ -73,7 +73,9 @@ export async function loadUserVisionContext(c: WorkerContext, fetchFn: typeof fe
 export async function configStatusFor(env: WorkerEnv, context: UserVisionContext) {
   if (!context.active) return getVisionConfigStatus(env);
   const credential = await unlockUserCredential(context);
-  return credential ? getVisionConfigStatus(env, credential.provider) : getVisionConfigStatus();
+  return credential
+    ? getVisionConfigStatus(env, credential.provider)
+    : { ...getVisionConfigStatus(), savedVisionKeyUnreadable: true };
 }
 
 export async function recordCredentialUse(context: UserVisionContext, notice: string | null): Promise<void> {
@@ -156,7 +158,8 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
   app.get('/api/me/vision-credential', async (c) => {
     const context = await loadUserVisionContext(c, fetchFn);
     const credentials = context.identity ? await context.store.list(context.identity.sub) : [];
-    const { visionSource } = await configStatusFor(c.env, context);
+    const active = credentials.find((credential) => credential.enabled) ?? null;
+    const { visionSource } = await configStatusFor(c.env, { ...context, active });
     const settings: VisionSettings = {
       signedIn: Boolean(context.identity),
       email: context.identity?.email ?? null,
@@ -164,7 +167,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
       serverConfigured: Boolean(serverVisionCredential(c.env)),
       visionSource,
       credentials: credentials.map((credential) =>
-        summarizeCredential(credential, visionSource === 'user' && credential.provider === context.active?.provider)
+        summarizeCredential(credential, visionSource === 'user' && credential.provider === active?.provider)
       ),
     };
     return c.json(settings);

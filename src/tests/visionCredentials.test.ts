@@ -184,7 +184,7 @@ describe('vision credentials', () => {
     const f = fixture();
     expect((await f.save()).status).toBe(200);
     f.env.CREDENTIALS_KEK = btoa('b'.repeat(32));
-    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'fallback', visionConfigured: false });
+    expect(await (await f.request('/api/config')).json()).toMatchObject({ visionSource: 'fallback', visionConfigured: false, savedVisionKeyUnreadable: true });
     expect(await (await f.request(PATH)).json()).toMatchObject({
       visionSource: 'fallback',
       serverConfigured: true,

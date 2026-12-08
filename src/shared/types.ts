@@ -204,6 +204,7 @@ export interface VisionAnalysisResult {
 
 export interface ConfigStatus {
   visionConfigured: boolean;
+  savedVisionKeyUnreadable?: boolean;
   visionProvider: 'openai' | 'anthropic' | 'openrouter' | 'fallback';
   visionSource: VisionSource;
 }
