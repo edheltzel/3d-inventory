@@ -31,6 +31,7 @@ Colors accept any CSS color (hex, `rgb()`, `oklch()`). The contrast checker belo
 | `--color-raised` | `#ffffff` | Highest fill: switch thumb, Segmented pill, outline button and toggle hover |
 | `--color-glass` | `rgb(255 255 255 / 0.64)` | Translucent pane fill (`pane`, `glass` utilities) |
 | `--color-well` | `rgb(17 17 17 / 0.06)` | Inset track (`well` utility, `bg-well`) |
+| `--color-well-hover` | `#e2e2de` | Hover fill of the default toggle, which sits on a well |
 | `--color-tile-light` | `#e2e2de` | Light KPI tile |
 | `--color-tile-mid` | `#d2d2cd` | Mid KPI tile |
 
@@ -248,6 +249,7 @@ Results today:
 | `color-warn` on `color-surface` | 6.02 | 6.44 | 4.5 |
 | `color-down` on `color-surface` | 5.59 | 5.89 | 4.5 |
 | `color-ink` on `color-raised` | 18.73 | 15.58 | 4.5 |
+| `color-ink` on `color-well-hover` | 14.42 | 12.06 | 4.5 |
 | `secondary-foreground` on `color-secondary-hover` | 12.35 | 10.52 | 4.5 |
 | `destructive-foreground` on `destructive` | 5.74 | 6.05 | 4.5 |
 | `destructive-foreground` on `color-destructive-hover` | 8.43 | 8.43 | 4.5 |
@@ -262,7 +264,7 @@ Known gap, in both skins: `--color-line-strong` and `--input` (form control edge
 
 ## Dark skins
 
-The kit components in `components/ui/` read only roles, and the Toaster follows the skin's `color-scheme`, so a dark skin sets `--color-raised`, `--color-track`, the hover roles, `--destructive-foreground` and `--color-on-ink-up` instead of redefining Tailwind's `white`. App screens still hardcode light values (`bg-white`, `bg-black/…`, the zinc scale in `MaintenancePanel.tsx`, `StockTiles.tsx` SVG strokes, `SpoolQrModal.tsx`, the dialog overlays in [components-api.md](components-api.md#ranked-improvements) item 8). Move those onto roles first, then build the dark skin. For dark values: no pure black, lighter surfaces for higher elevation, `color-scheme: dark`.
+The kit components in `components/ui/` read only roles, except the `bg-black/10` overlays of the unused `dialog.tsx` and `alert-dialog.tsx` ([components-api.md](components-api.md#ranked-improvements) item 8), and the Toaster follows the skin's `color-scheme`, so a dark skin sets `--color-raised`, `--color-track`, the hover roles, `--destructive-foreground` and `--color-on-ink-up` instead of redefining Tailwind's `white`. `src/tests/themes.test.ts` fails if a kit component gains a palette literal. App screens still hardcode light values (`bg-white`, `bg-black/…`, the zinc scale in `MaintenancePanel.tsx`, `StockTiles.tsx` SVG strokes, `SpoolQrModal.tsx`). Move those onto roles first, then build the dark skin. For dark values: no pure black, lighter surfaces for higher elevation, `color-scheme: dark`.
 
 ## Proof that the default look did not change
 

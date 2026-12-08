@@ -35,6 +35,7 @@ const PAIRS = [
   ['color-warn', 'color-surface', TEXT],
   ['color-down', 'color-surface', TEXT],
   ['color-ink', 'color-raised', TEXT],
+  ['color-ink', 'color-well-hover', TEXT],
   ['secondary-foreground', 'color-secondary-hover', TEXT],
   ['destructive-foreground', 'destructive', TEXT],
   ['destructive-foreground', 'color-destructive-hover', TEXT],
