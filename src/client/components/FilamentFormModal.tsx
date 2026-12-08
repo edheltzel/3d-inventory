@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
-  AlertTriangle,
+  ArrowRightLeft,
   Camera,
   Check,
   Info,
+  Layers,
   Loader2,
   Printer,
   Sparkles,
@@ -24,6 +25,10 @@ import {
   buildLocationTree,
   flattenLocationTree,
   DEFAULT_FILAMENT_LOCATION,
+  isAwaitingPutAway,
+  locationPathFor,
+  PUT_AWAY_LOCATION_ID,
+  PUT_AWAY_LOCATION_NAME,
   type StorageLocation,
 } from '../../shared/locations';
 import type { BarcodeMatch } from '../../shared/barcode';
@@ -68,7 +73,7 @@ interface FilamentFormModalProps {
   onLocationToast: (message: string) => void;
   onClose: () => void;
   onRetakePhoto: () => void;
-  onSaved: (filament: Filament, isEdit: boolean) => void;
+  onSaved: (filament: Filament, isEdit: boolean, putAway: string[]) => void;
 }
 
 export function FilamentFormModal({
@@ -98,7 +103,7 @@ export function FilamentFormModal({
   const [newLocation, setNewLocation] = useState<StorageLocation | null>(null);
   const [locationId, setLocationId] = useState<string>('');
   const [printerId, setPrinterId] = useState<string>('');
-  const [confirmOccupiedPrinter, setConfirmOccupiedPrinter] = useState(false);
+  const [loadAsAdditional, setLoadAsAdditional] = useState(false);
   const [notes, setNotes] = useState('');
   const [existingPhotoUrl, setExistingPhotoUrl] = useState<string | null>(null);
   const [pendingPhotoDataUrl, setPendingPhotoDataUrl] = useState<string | null>(null);
@@ -124,9 +129,13 @@ export function FilamentFormModal({
   useEffect(() => {
     if (!open) return;
     setError(null);
-    setConfirmOccupiedPrinter(false);
+    setLoadAsAdditional(false);
 
     if (editingFilament) {
+      const putAwayTarget =
+        isAwaitingPutAway(editingFilament) && locations.some((entry) => entry.id === editingFilament.lastLocationId)
+          ? editingFilament.lastLocationId
+          : null;
       setBrand(editingFilament.brand);
       setColorName(editingFilament.colorName);
       setColorHex(editingFilament.colorHex);
@@ -137,7 +146,7 @@ export function FilamentFormModal({
       setDiameterMm(editingFilament.diameterMm);
       setLocationMode(editingFilament.printerId ? 'printer' : 'storage');
       setLocation(editingFilament.location);
-      setLocationId(editingFilament.locationId || '');
+      setLocationId(putAwayTarget ?? (editingFilament.locationId || ''));
       setPrinterId(editingFilament.printerId || '');
       setNotes(editingFilament.notes);
       setExistingPhotoUrl(editingFilament.photoUrl);
@@ -261,12 +270,14 @@ export function FilamentFormModal({
       ? printers.find((p) => p.id === printerId) ?? null
       : null;
 
-  const otherMountedOnPrinter = selectedPrinter
-    ? selectedPrinter.mountedFilaments.filter((f) => f.id !== editingFilament?.id)
-    : [];
-
-  const needsOccupancyConfirm =
-    otherMountedOnPrinter.length > 0 && !confirmOccupiedPrinter;
+  const otherMountedOnPrinter =
+    selectedPrinter && selectedPrinter.id !== editingFilament?.printerId
+      ? selectedPrinter.mountedFilaments.filter((f) => f.id !== editingFilament?.id)
+      : [];
+  const otherMountedNames = otherMountedOnPrinter.map((f) => `${f.brand} ${f.colorName}`);
+  const putAwayNames = loadAsAdditional ? [] : otherMountedNames;
+  const putAwayPath = locationPathFor(locations, PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME;
+  const puttingAway = Boolean(editingFilament && isAwaitingPutAway(editingFilament)) && locationMode === 'storage' && locationId !== PUT_AWAY_LOCATION_ID;
 
   const previewImageSrc = pendingPhotoDataUrl || existingPhotoUrl;
 
@@ -288,10 +299,6 @@ export function FilamentFormModal({
     }
     if (!colorName.trim()) {
       setError('Please enter a color name.');
-      return;
-    }
-    if (needsOccupancyConfirm) {
-      setError('Confirm adding a second spool to the occupied printer below.');
       return;
     }
 
@@ -326,6 +333,7 @@ export function FilamentFormModal({
         location: resolvedLocation,
         locationId: locationMode === 'storage' && chosen ? chosen.id : null,
         printerId: locationMode === 'printer' && selectedPrinter ? selectedPrinter.id : null,
+        printerLoad: otherMountedOnPrinter.length && loadAsAdditional ? 'add' : 'swap',
         photoUrl: finalPhotoUrl,
         notes: notes.trim(),
         source,
@@ -336,7 +344,7 @@ export function FilamentFormModal({
         ? await api.updateFilament(editingFilament.id, payload)
         : await api.createFilament(payload);
 
-      onSaved(saved, Boolean(editingFilament));
+      onSaved(saved, Boolean(editingFilament), putAwayNames);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to save filament');
     } finally {
@@ -631,6 +639,12 @@ export function FilamentFormModal({
               {locationMode === 'storage' ? (
                 <div className="grid gap-2">
                     <LocationPicker locations={locations} locationId={locationId} onChange={setLocationId} pending={newLocation} />
+                    {puttingAway && (
+                      <p className="flex items-start gap-2 rounded-xl bg-up-soft px-3 py-2.5 text-xs text-up">
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span>Saving puts this spool away. It leaves <strong>{putAwayPath}</strong>{editingFilament?.lastLocationId === locationId ? ' and goes back where it was stored last.' : '.'}</span>
+                      </p>
+                    )}
                     <details className="rounded-lg border border-zinc-200 bg-zinc-50 px-3">
                       <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-zinc-800">Manage storage locations</summary>
                       <p className="mb-3 text-sm text-zinc-600">Location changes save immediately. Your spool draft stays here.</p>
@@ -648,7 +662,7 @@ export function FilamentFormModal({
                     value={printerId}
                     onChange={(e) => {
                       setPrinterId(e.target.value);
-                      setConfirmOccupiedPrinter(false);
+                      setLoadAsAdditional(false);
                     }}
                     className="w-full" selectClassName="px-3.5 py-2.5 text-sm"
                   >
@@ -660,19 +674,28 @@ export function FilamentFormModal({
                     ))}
                   </NativeSelect>
                   {otherMountedOnPrinter.length > 0 && (
-                    <Checkbox
-                      isSelected={confirmOccupiedPrinter}
-                      onChange={setConfirmOccupiedPrinter}
-                      className="items-start rounded-xl border border-amber-300 bg-amber-50 p-3 text-xs text-amber-950"
-                    >
-                      <span>
-                        <AlertTriangle className="mr-1 inline h-3.5 w-3.5 text-amber-600" />
-                        <strong>{selectedPrinter?.name}</strong> already holds{' '}
-                        {otherMountedOnPrinter.map((f) => `${f.brand} ${f.colorName}`).join(', ')}.
-                        Moving to a printer does not decrement stock — confirm loading an additional
-                        spool (e.g., AMS/MMU).
-                      </span>
-                    </Checkbox>
+                    <div role="status" className="grid gap-3 rounded-xl bg-warn-soft p-3 text-xs text-ink">
+                      {loadAsAdditional ? (
+                        <p className="flex items-start gap-2">
+                          <Layers className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
+                          <span>
+                            <strong>{selectedPrinter?.name}</strong> keeps {otherMountedNames.join(', ')} loaded and holds this spool too.
+                          </span>
+                        </p>
+                      ) : (
+                        <p className="flex items-start gap-2">
+                          <ArrowRightLeft className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warn" aria-hidden="true" />
+                          <span>
+                            Saving takes <strong>{otherMountedNames.join(', ')}</strong> off{' '}
+                            <strong>{selectedPrinter?.name}</strong> and moves {otherMountedNames.length === 1 ? 'it' : 'them'} to{' '}
+                            <strong>{putAwayPath}</strong>.
+                          </span>
+                        </p>
+                      )}
+                      <Checkbox isSelected={loadAsAdditional} onChange={setLoadAsAdditional} className="text-xs">
+                        Load as an additional spool instead (AMS or MMU)
+                      </Checkbox>
+                    </div>
                   )}
                 </div>
               )}

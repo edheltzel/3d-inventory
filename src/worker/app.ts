@@ -2,6 +2,7 @@ import { Hono, type Context, type Handler } from 'hono';
 import { z } from 'zod';
 import {
   FILAMENT_MATERIALS,
+  PRINTER_LOADS,
   PRINTER_STATUSES,
   type FilamentSourcedData,
 } from '../shared/types';
@@ -51,6 +52,7 @@ const filamentCreateSchema = z.object({
   location: z.string().trim().max(400).optional(),
   locationId: z.string().trim().min(1).nullable().optional(),
   printerId: z.string().trim().nullable().optional(),
+  printerLoad: z.enum(PRINTER_LOADS).optional(),
   photoUrl: z.string().trim().max(500).nullable().optional(),
   notes: z.string().max(2000).optional(),
   source: z.enum(['ai_vision', 'color_fallback', 'manual']).optional(),

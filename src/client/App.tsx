@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, X } from 'lucide-react';
 import type { BarcodeMatch } from '../shared/barcode';
-import { locationNeedsConfirm, type StorageLocation } from '../shared/locations';
+import { locationNeedsConfirm, locationPathFor, PUT_AWAY_LOCATION_ID, PUT_AWAY_LOCATION_NAME, type StorageLocation } from '../shared/locations';
 import type { AccountStatus, ConfigStatus, Filament, PrinterWithDetails } from '../shared/types';
 import { api } from './lib/api';
 import { navigate, parseRoute, routeHref, useRouteHash } from './lib/route';
@@ -215,6 +215,21 @@ export function App() {
     }
   };
 
+  const handlePutAway = async (filament: Filament) => {
+    if (!locationPathFor(locations, filament.lastLocationId)) {
+      setCaptureDraft(null);
+      setEditingFilament(filament);
+      return;
+    }
+    try {
+      const saved = await api.updateFilament(filament.id, { locationId: filament.lastLocationId });
+      setFilaments((current) => current.map((item) => item.id === saved.id ? saved : item));
+      showToast(`Put ${saved.brand} ${saved.colorName} away in ${saved.location}`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Could not put that spool away');
+    }
+  };
+
     const handleDeleteFilament = async (filament: Filament) => {
     if (!(await confirm('Delete this spool?', `${filament.brand} ${filament.colorName} (${filament.material}) and its photo will be removed.`))) {
       return;
@@ -275,10 +290,12 @@ export function App() {
               filaments={filaments}
               printers={printers}
               loading={loading}
+              locations={locations}
               staleLocationIds={
                 new Set(filaments.filter((f) => locationNeedsConfirm(f.locationConfirmedAt)).map((f) => f.id))
               }
               onConfirmLocation={(filament) => void handleConfirmLocation(filament)}
+              onPutAway={(filament) => void handlePutAway(filament)}
               onScanNew={() => setCameraMode('filament')}
               onAddManual={openManualSpool}
               onEdit={(filament) => {
@@ -343,18 +360,17 @@ export function App() {
           setFilamentFormOpen(false);
           setCameraMode('filament');
         }}
-        onSaved={(saved, isEdit) => {
+        onSaved={(saved, isEdit, putAway) => {
           setFormLocationId('');
           setFilamentFormOpen(false);
           setEditingFilament(null);
           setCaptureDraft(null);
           setBarcodeMatch(null);
           void loadAllData();
-          showToast(
-            isEdit
-              ? `Updated ${saved.brand} ${saved.colorName}`
-              : `Added ${saved.brand} ${saved.colorName} (${saved.material})`
-          );
+          const message = isEdit
+            ? `Updated ${saved.brand} ${saved.colorName}`
+            : `Added ${saved.brand} ${saved.colorName} (${saved.material})`;
+          showToast(putAway.length ? `${message}. Moved ${putAway.join(', ')} to ${locationPathFor(locations, PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME}.` : message);
         }}
       />
 

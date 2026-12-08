@@ -269,6 +269,29 @@ describe('Cloudflare Worker API routes (Hono + D1 + R2)', () => {
     expect(rejected.status).toBe(400);
   });
 
+  it('swaps the loaded spool when PATCH puts another spool on an occupied printer', async () => {
+    const json = (method: string, body: unknown) => ({
+      method,
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const { printer } = await (await app.request('/api/printers', json('POST', { name: 'Voron', brand: 'Voron', model: '2.4' }), env)).json() as { printer: { id: string } };
+    const spool = { colorHex: '#FF0000', material: 'PLA' };
+    const { filament: loaded } = await (await app.request('/api/filaments', json('POST', { ...spool, brand: 'Acme', colorName: 'Red', location: 'Garage / Rack' }), env)).json() as { filament: { id: string; locationId: string } };
+    await app.request('/api/filaments/' + loaded.id, json('PATCH', { printerId: printer.id }), env);
+    const { filament: incoming } = await (await app.request('/api/filaments', json('POST', { ...spool, brand: 'Acme', colorName: 'Blue' }), env)).json() as { filament: { id: string } };
+
+    expect((await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id, printerLoad: 'sideways' }), env)).status).toBe(400);
+    const swapped = await app.request('/api/filaments/' + incoming.id, json('PATCH', { printerId: printer.id }), env);
+    expect(swapped.status).toBe(200);
+
+    const { printers } = await (await app.request('/api/printers', {}, env)).json() as { printers: Array<{ mountedFilaments: Array<{ id: string }> }> };
+    expect(printers[0]?.mountedFilaments.map((entry) => entry.id)).toEqual([incoming.id]);
+    expect(await (await app.request('/api/filaments/' + loaded.id, {}, env)).json()).toMatchObject({
+      filament: { printerId: null, location: 'To put away', locationId: 'to-put-away', lastLocationId: loaded.locationId },
+    });
+  });
+
   it('rejects an invalid import before creating any spools', async () => {
     const spool = { brand: 'Acme', colorName: 'Red', colorHex: '#FF0000', material: 'PLA' };
     for (const invalid of [{ freshWeightG: '' }, { quantity: 1.5 }, { location: 'A/B/C/D/E/F/G' }]) {

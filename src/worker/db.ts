@@ -3,6 +3,9 @@ import {
   locationDepth,
   locationPathFor,
   MAX_LOCATION_LEVELS,
+  nextLastLocationId,
+  PUT_AWAY_LOCATION_ID,
+  PUT_AWAY_LOCATION_NAME,
   type StorageLocation,
   type StorageLocationInput,
 } from '../shared/locations';
@@ -44,6 +47,7 @@ interface FilamentRow {
   location: string;
   location_id: string | null;
   location_confirmed_at: string | null;
+  last_location_id: string | null;
   printer_id: string | null;
   photo_url: string | null;
   notes: string;
@@ -134,6 +138,7 @@ export class D1InventoryStore {
       location: row.location,
       locationId: row.location_id,
       locationConfirmedAt: row.location_confirmed_at,
+      lastLocationId: row.last_location_id,
       printerId: row.printer_id,
       photoUrl: row.photo_url,
       notes: row.notes,
@@ -263,39 +268,44 @@ export class D1InventoryStore {
     const locationConfirmedAt = new Date().toISOString();
     const source: FilamentSource = input.source ?? 'manual';
     const sourcedJson = input.sourced ? JSON.stringify(input.sourced) : null;
+    const putAway = printerId && input.printerLoad !== 'add'
+      ? await this.putAwayStatements(printerId, id, now)
+      : [];
 
-    await this.db
-      .prepare(
-        `INSERT INTO filaments (
-          id, brand, color_name, color_hex, color_family, material,
-          diameter_mm, fresh_weight_g, remaining_weight_g, quantity,
-          location, location_id, location_confirmed_at, printer_id, photo_url, notes, source, sourced_json,
-          created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .bind(
-        id,
-        input.brand.trim() || 'Generic',
-        input.colorName.trim() || 'Unknown Color',
-        colorHex,
-        colorFamily,
-        input.material,
-        diameterMm,
-        freshWeightG,
-        remainingWeightG,
-        quantity,
-        location,
-        locationId,
-        locationConfirmedAt,
-        printerId,
-        input.photoUrl ?? null,
-        input.notes?.trim() ?? '',
-        source,
-        sourcedJson,
-        now,
-        now
-      )
-      .run();
+    await this.db.batch([
+      ...putAway,
+      this.db
+        .prepare(
+          `INSERT INTO filaments (
+            id, brand, color_name, color_hex, color_family, material,
+            diameter_mm, fresh_weight_g, remaining_weight_g, quantity,
+            location, location_id, location_confirmed_at, printer_id, photo_url, notes, source, sourced_json,
+            created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          id,
+          input.brand.trim() || 'Generic',
+          input.colorName.trim() || 'Unknown Color',
+          colorHex,
+          colorFamily,
+          input.material,
+          diameterMm,
+          freshWeightG,
+          remainingWeightG,
+          quantity,
+          location,
+          locationId,
+          locationConfirmedAt,
+          printerId,
+          input.photoUrl ?? null,
+          input.notes?.trim() ?? '',
+          source,
+          sourcedJson,
+          now,
+          now
+        ),
+    ]);
 
     const created = await this.getFilamentById(id);
     if (!created) {
@@ -342,39 +352,66 @@ export class D1InventoryStore {
     const notes = patch.notes !== undefined ? patch.notes.trim() : existing.notes;
     // Preserve sourced metadata — user edits never overwrite sourced_json
     const sourcedJson = existing.sourced ? JSON.stringify(existing.sourced) : null;
+    const lastLocationId = nextLastLocationId(existing.locationId, locationId, existing.lastLocationId);
+    const putAway = printerId && printerId !== existing.printerId && patch.printerLoad !== 'add'
+      ? await this.putAwayStatements(printerId, id, now)
+      : [];
 
-    await this.db
-      .prepare(
-        `UPDATE filaments SET
-          brand = ?, color_name = ?, color_hex = ?, color_family = ?, material = ?,
-          diameter_mm = ?, fresh_weight_g = ?, remaining_weight_g = ?, quantity = ?,
-          location = ?, location_id = ?, location_confirmed_at = ?, printer_id = ?, photo_url = ?, notes = ?, sourced_json = ?,
-          updated_at = ?
-        WHERE id = ?`
-      )
-      .bind(
-        brand,
-        colorName,
-        colorHex,
-        colorFamily,
-        material,
-        diameterMm,
-        freshWeightG,
-        remainingWeightG,
-        quantity,
-        location,
-        locationId,
-        locationConfirmedAt,
-        printerId,
-        photoUrl,
-        notes,
-        sourcedJson,
-        now,
-        id
-      )
-      .run();
+    await this.db.batch([
+      ...putAway,
+      this.db
+        .prepare(
+          `UPDATE filaments SET
+            brand = ?, color_name = ?, color_hex = ?, color_family = ?, material = ?,
+            diameter_mm = ?, fresh_weight_g = ?, remaining_weight_g = ?, quantity = ?,
+            location = ?, location_id = ?, location_confirmed_at = ?, last_location_id = ?, printer_id = ?, photo_url = ?, notes = ?, sourced_json = ?,
+            updated_at = ?
+          WHERE id = ?`
+        )
+        .bind(
+          brand,
+          colorName,
+          colorHex,
+          colorFamily,
+          material,
+          diameterMm,
+          freshWeightG,
+          remainingWeightG,
+          quantity,
+          location,
+          locationId,
+          locationConfirmedAt,
+          lastLocationId,
+          printerId,
+          photoUrl,
+          notes,
+          sourcedJson,
+          now,
+          id
+        ),
+    ]);
 
     return this.getFilamentById(id);
+  }
+
+  private async putAwayStatements(printerId: string, keepId: string, now: string): Promise<D1PreparedStatement[]> {
+    const path = locationPathFor(await this.readLocations(), PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME;
+    return [
+      this.db
+        .prepare(
+          `INSERT OR IGNORE INTO locations (id, parent_id, name, position, created_at)
+           SELECT ?, NULL, ?, (SELECT COUNT(*) FROM locations WHERE parent_id IS NULL), ?
+           WHERE EXISTS (SELECT 1 FROM filaments WHERE printer_id = ? AND id != ?)`
+        )
+        .bind(PUT_AWAY_LOCATION_ID, PUT_AWAY_LOCATION_NAME, now, printerId, keepId),
+      this.db
+        .prepare(
+          `UPDATE filaments SET
+            printer_id = NULL, location = ?, location_id = ?, location_confirmed_at = ?, updated_at = ?
+          WHERE printer_id = ? AND id != ?`
+        )
+        .bind(path, PUT_AWAY_LOCATION_ID, now, now, printerId, keepId),
+    ];
   }
 
   async deleteFilament(id: string): Promise<Filament | null> {

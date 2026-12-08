@@ -1,13 +1,16 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PUT_AWAY_LOCATION_ID, PUT_AWAY_LOCATION_NAME } from '../shared/locations';
 import { D1InventoryStore } from '../worker/db';
 import { createTestD1Database } from './helpers/cfBindings';
 
 describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
   let store: D1InventoryStore;
+  let db: D1Database;
   let closeDb: () => void;
 
   beforeEach(() => {
     const testDb = createTestD1Database();
+    db = testDb.db;
     store = new D1InventoryStore(testDb.db);
     closeDb = testDb.close;
   });
@@ -86,6 +89,54 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
     expect(remainingSpool).not.toBeNull();
     expect(remainingSpool?.printerId).toBeNull();
     expect(remainingSpool?.quantity).toBe(1);
+  });
+
+  it('swaps the loaded spool into To put away in one batch and keeps its last storage location', async () => {
+    const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
+    const shelf = await store.ensureLocationPath('Workshop / Shelf 2');
+    const loaded = await store.createFilament({
+      brand: 'Prusament', colorName: 'Prusa Orange', colorHex: '#F97316', material: 'PETG', locationId: shelf?.id,
+    });
+    const onPrinter = await store.updateFilament(loaded.id, { printerId: printer.id });
+    expect(onPrinter).toMatchObject({ printerId: printer.id, locationId: null, lastLocationId: shelf?.id });
+
+    const incoming = await store.createFilament({ brand: 'Polymaker', colorName: 'Teal', colorHex: '#0D9488', material: 'PLA' });
+    const batch = vi.spyOn(db, 'batch');
+    const swapped = await store.updateFilament(incoming.id, { printerId: printer.id });
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(swapped).toMatchObject({ printerId: printer.id, location: 'Prusa MK4S' });
+
+    const mounted = await store.getPrinterById(printer.id);
+    expect(mounted?.mountedFilaments.map((spool) => spool.id)).toEqual([incoming.id]);
+    const staged = await store.getFilamentById(loaded.id);
+    expect(staged).toMatchObject({
+      printerId: null,
+      locationId: PUT_AWAY_LOCATION_ID,
+      location: PUT_AWAY_LOCATION_NAME,
+      lastLocationId: shelf?.id,
+    });
+    expect((await store.listLocations()).filter((location) => location.id === PUT_AWAY_LOCATION_ID)).toHaveLength(1);
+
+    const putAway = await store.updateFilament(loaded.id, { locationId: shelf?.id });
+    expect(putAway).toMatchObject({ locationId: shelf?.id, location: 'Workshop / Shelf 2', lastLocationId: shelf?.id });
+  });
+
+  it('loads an additional spool when asked and swaps on create', async () => {
+    const printer = await store.createPrinter({ name: 'Bambu X1C', brand: 'Bambu Lab', model: 'X1C' });
+    const first = await store.createFilament({ brand: 'Bambu', colorName: 'Black', colorHex: '#000000', material: 'PLA', printerId: printer.id });
+    const second = await store.createFilament({
+      brand: 'Bambu', colorName: 'White', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, printerLoad: 'add',
+    });
+    expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id).sort()).toEqual([first.id, second.id].sort());
+
+    const third = await store.createFilament({ brand: 'Bambu', colorName: 'Red', colorHex: '#FF0000', material: 'PLA', printerId: printer.id });
+    expect((await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id)).toEqual([third.id]);
+    expect(await store.getFilamentById(first.id)).toMatchObject({ locationId: PUT_AWAY_LOCATION_ID, lastLocationId: null });
+    expect(await store.getFilamentById(second.id)).toMatchObject({ locationId: PUT_AWAY_LOCATION_ID });
+
+    const edited = await store.updateFilament(third.id, { printerId: printer.id, notes: 'Same printer' });
+    expect(edited?.printerId).toBe(printer.id);
+    expect((await store.getFilamentById(first.id))?.locationId).toBe(PUT_AWAY_LOCATION_ID);
   });
 
   it('logs maintenance history atomically and advances recurring tasks while completing one-off tasks', async () => {

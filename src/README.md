@@ -8,7 +8,7 @@ Mobile-first 3D filament and printer inventory web application running on **Clou
 - `src/worker/` — Cloudflare Worker API built with Hono (`app.ts`, `index.ts`), Cloudflare D1 persistence (`db.ts`), Cloudflare R2 photo upload/streaming/cleanup (`photos.ts`), server-side AI vision integration (`vision.ts`), and maintenance scheduling (`maintenance.ts`).
 - `src/client/` — React + TypeScript + Tailwind CSS mobile-first frontend: rear-camera capture, local dominant color fallback, filament inventory, spool QR bundles (manufacturer, type, color, weight — excluding diameter), a 2-6 level location tree with location QRs, opt-in barcode lookup against the Open Filament Database, column-mapped list import, a one-month location nudge, 3D printer inventory, and per-printer maintenance schedules.
 - `src/tests/` — Vitest unit and Worker API integration tests.
-- `migrations/` — Cloudflare D1 SQL migrations (`0001_initial.sql`, `0002_locations.sql`).
+- `migrations/` — Cloudflare D1 SQL migrations (`0001_initial.sql`, `0002_locations.sql`, `0003_spool_swap.sql`).
 
 ## Local Development
 
