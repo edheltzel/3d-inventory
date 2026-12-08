@@ -410,7 +410,9 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       ...data,
       sourced: (data.sourced ?? null) as FilamentSourcedData | null,
     });
-    await deletePhotoFromR2(c.env.PHOTOS, retiring?.photoUrl ?? null);
+    if (retiring && !(await store.getFilamentById(retiring.id))) {
+      await deletePhotoFromR2(c.env.PHOTOS, retiring.photoUrl);
+    }
     return c.json({ filament }, 201);
   });
 
@@ -444,7 +446,9 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       ...data,
       sourced: undefined,
     });
-    await deletePhotoFromR2(c.env.PHOTOS, retiring?.photoUrl ?? null);
+    if (retiring && !(await store.getFilamentById(retiring.id))) {
+      await deletePhotoFromR2(c.env.PHOTOS, retiring.photoUrl);
+    }
 
     if (
       data.photoUrl !== undefined &&
