@@ -29,6 +29,7 @@ import {
   locationPathFor,
   PUT_AWAY_LOCATION_ID,
   PUT_AWAY_LOCATION_NAME,
+  spoolsToPutAway,
   type StorageLocation,
 } from '../../shared/locations';
 import type { BarcodeMatch } from '../../shared/barcode';
@@ -281,7 +282,9 @@ export function FilamentFormModal({
   const otherMountedNames = otherMountedOnPrinter.map((f) => `${f.brand} ${f.colorName}`);
   const retiring = loadAsAdditional ? undefined : otherMountedOnPrinter.find((f) => f.id === retireId);
   const retiringName = retiring ? `${retiring.brand} ${retiring.colorName}` : null;
-  const putAwayNames = loadAsAdditional ? [] : otherMountedNames.filter((name) => name !== retiringName);
+  const putAwayNames = loadAsAdditional
+    ? []
+    : spoolsToPutAway(otherMountedOnPrinter, retiring?.id ?? null).map((f) => `${f.brand} ${f.colorName}`);
   const putAwayPath = locationPathFor(locations, PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME;
   const puttingAway = Boolean(editingFilament && isAwaitingPutAway(editingFilament)) && locationMode === 'storage' && locationId !== PUT_AWAY_LOCATION_ID;
 

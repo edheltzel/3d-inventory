@@ -4,6 +4,7 @@ import {
   flattenLocationTree,
   locationNeedsConfirm,
   LOCATION_VALIDITY_DAYS,
+  spoolsToPutAway,
   type StorageLocation,
 } from '../shared/locations';
 import { lookupGtin, normalizeGtin, type GtinIndex } from '../shared/barcode';
@@ -91,5 +92,18 @@ describe('list import', () => {
     expect(drafts[0]?.input?.location).toBe('Workshop / Shelf 1');
     expect(drafts[1]?.error).toMatch(/Material/);
     expect(drafts[2]?.input?.location).toBe('Bin 3');
+  });
+});
+
+describe('spoolsToPutAway', () => {
+  const twin = { brand: 'Hatchbox', colorName: 'Cold White' };
+  const mounted = [{ id: 'a', ...twin }, { id: 'b', ...twin }, { id: 'c', brand: 'eSUN', colorName: 'Cobalt Blue' }];
+
+  it('keeps a twin of the deleted spool in the put-away list', () => {
+    expect(spoolsToPutAway(mounted, 'a').map((spool) => spool.id)).toEqual(['b', 'c']);
+  });
+
+  it('puts every spool away when none is deleted', () => {
+    expect(spoolsToPutAway(mounted, null).map((spool) => spool.id)).toEqual(['a', 'b', 'c']);
   });
 });
