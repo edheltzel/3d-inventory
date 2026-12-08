@@ -29,6 +29,7 @@ import {
   locationPathFor,
   PUT_AWAY_LOCATION_ID,
   PUT_AWAY_LOCATION_NAME,
+  placementUnchanged,
   spoolsToPutAway,
   type StorageLocation,
 } from '../../shared/locations';
@@ -338,6 +339,10 @@ export function FilamentFormModal({
           ? selectedPrinter.name
           : (!chosen && !editingFilament?.locationId && !editingFilament?.printerId ? location.trim() : '') || undefined;
 
+      const placement = {
+        printerId: locationMode === 'printer' && selectedPrinter ? selectedPrinter.id : null,
+        locationId: locationMode === 'storage' && chosen ? chosen.id : null,
+      };
       const payload: FilamentInput = {
         brand: brand.trim(),
         colorName: colorName.trim(),
@@ -347,11 +352,14 @@ export function FilamentFormModal({
         freshWeightG,
         remainingWeightG,
         quantity,
-        location: resolvedLocation,
-        locationId: locationMode === 'storage' && chosen ? chosen.id : null,
-        printerId: locationMode === 'printer' && selectedPrinter ? selectedPrinter.id : null,
-        printerLoad: otherMountedOnPrinter.length && loadAsAdditional ? 'add' : 'swap',
-        retireFilamentId: retiring?.id ?? null,
+        ...(placementUnchanged(editingFilament, placement)
+          ? {}
+          : {
+              location: resolvedLocation,
+              ...placement,
+              printerLoad: otherMountedOnPrinter.length && loadAsAdditional ? 'add' : 'swap',
+              retireFilamentId: retiring?.id ?? null,
+            }),
         photoUrl: finalPhotoUrl,
         notes: notes.trim(),
         source,

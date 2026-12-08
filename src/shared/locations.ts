@@ -122,6 +122,15 @@ export function isAwaitingPutAway(spool: { locationId: string | null }): boolean
   return spool.locationId === PUT_AWAY_LOCATION_ID;
 }
 
+export function placementUnchanged(
+  original: { printerId: string | null; locationId: string | null } | null,
+  next: { printerId: string | null; locationId: string | null }
+): boolean {
+  if (!original) return false;
+  if (next.printerId) return next.printerId === original.printerId;
+  return Boolean(next.locationId) && !original.printerId && next.locationId === original.locationId;
+}
+
 export function spoolsToPutAway<T extends { id: string }>(mounted: T[], retireId: string | null): T[] {
   return mounted.filter((spool) => spool.id !== retireId);
 }
