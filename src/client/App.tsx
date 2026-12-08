@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, X } from 'lucide-react';
 import type { BarcodeMatch } from '../shared/barcode';
 import { locationNeedsConfirm, type StorageLocation } from '../shared/locations';
-import type { ConfigStatus, Filament, PrinterWithDetails } from '../shared/types';
+import type { AccountStatus, ConfigStatus, Filament, PrinterWithDetails } from '../shared/types';
 import { api } from './lib/api';
 import { navigate, parseRoute, routeHref, useRouteHash } from './lib/route';
 import {
@@ -27,6 +27,7 @@ import { toast } from 'sonner';
 import { Toaster } from './components/ui/sonner';
 import { useConfirm } from './components/ui/useConfirm';
 import { VisionSettingsSheet, visionSettingsEnabled } from "./components/VisionSettingsSheet";
+import { AccountSheet, accountInitial } from './components/AccountSheet';
 import { consumeVisionRedirectOutcome, getVisionSettingsCallback } from "./lib/vision-redirect";
 
 export function App() {
@@ -50,6 +51,21 @@ export function App() {
   const visionOutcome = visionCallback.outcome;
   const [visionOpen, setVisionOpen] = useState(visionCallback.open);
   const [loading, setLoading] = useState(true);
+  const [account, setAccount] = useState<AccountStatus | null>(null);
+  const [accountError, setAccountError] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  useEffect(() => {
+    if (!visionSettingsEnabled) return;
+    let stale = false;
+    setAccountError(false);
+    api.getAccount().then((status) => {
+      if (!stale) setAccount(status);
+    }).catch(() => {
+      if (!stale) setAccountError(true);
+    });
+    return () => { stale = true; };
+  }, [accountOpen]);
 
   useEffect(() => {
     if (!visionSettingsEnabled) return;
@@ -237,7 +253,10 @@ export function App() {
         window.scrollTo(0, 0);
       }} onManual={openManualSpool} onPhoto={() => setCameraMode('filament')}
         onBarcode={() => setBarcodeOpen(true)} onImport={() => setImportOpen(true)}
-        onVisionSettings={visionSettingsEnabled ? () => setVisionOpen(true) : undefined} />
+        onVisionSettings={visionSettingsEnabled ? () => setVisionOpen(true) : undefined}
+        accountInitial={accountInitial(account)}
+        accountLabel={!account ? 'Account' : account.signedIn && account.email ? `Account, signed in as ${account.email}` : 'Account, not signed in'}
+        onAccount={visionSettingsEnabled ? () => setAccountOpen(true) : undefined} />
       <div>
         <main className="mx-auto max-w-[1320px] px-4 pt-5 pb-[120px] sm:px-6 lg:pt-8 lg:pr-8 lg:pb-16 lg:pl-28">
           <div className="mb-6 space-y-1.5 animate-land lg:mb-8">
@@ -412,6 +431,7 @@ export function App() {
 
       {visionSettingsEnabled && visionOpen && <VisionSettingsSheet redirectOutcome={visionOutcome}
         onConfigChange={setConfigStatus} onClose={() => { setVisionOpen(false); setVisionCallback({ open: false, outcome: null }); }} />}
+      {visionSettingsEnabled && accountOpen && <AccountSheet account={account} loadError={accountError} onClose={() => setAccountOpen(false)} />}
       <Toaster />
       {confirmDialog}
     </div>

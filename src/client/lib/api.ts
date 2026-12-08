@@ -2,6 +2,7 @@ import type { BarcodeMatch, OfdRefreshInterval } from '../../shared/barcode';
 import type { ImportColumnMap, ImportDraftRow, ParsedTable } from '../../shared/import';
 import type { StorageLocation, StorageLocationInput } from '../../shared/locations';
 import type {
+  AccountStatus,
   ConfigStatus,
   Filament,
   FilamentInput,
@@ -33,6 +34,18 @@ async function requestJson<T>(url: string, init?: RequestInit): Promise<T> {
 export const api = {
   getConfigStatus(): Promise<ConfigStatus> {
     return requestJson<ConfigStatus>('/api/config');
+  },
+
+  getAccount(): Promise<AccountStatus> {
+    return requestJson('/api/me');
+  },
+
+  signInUrl(): string {
+    return '/api/me/sign-in';
+  },
+
+  signOutUrl(): string {
+    return '/cdn-cgi/access/logout';
   },
 
   getVisionSettings(): Promise<VisionSettings> {

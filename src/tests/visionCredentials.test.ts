@@ -668,3 +668,29 @@ describe('pasted OpenRouter and xAI keys', () => {
   });
 });
 
+describe('account', () => {
+  it('reports the Access email, then nobody without an assertion', async () => {
+    const f = fixture();
+    const signedIn = await f.request('/api/me');
+    expect(signedIn.headers.get('cache-control')).toBe('no-store');
+    expect(await signedIn.json()).toEqual({ signedIn: true, email: EMAIL, via: 'access', localHost: false });
+    expect(await (await f.request('/api/me', null)).json()).toEqual({ signedIn: false, email: null, via: null, localHost: false });
+  });
+
+  it('marks the local dev user and local hosts', async () => {
+    const f = fixture();
+    f.env.ACCESS_DEV_USER = 'dev@layerhouse.test';
+    const local = await f.app.request('http://127.0.0.1:5180/api/me', {}, f.env);
+    expect(await local.json()).toEqual({ signedIn: true, email: 'dev@layerhouse.test', via: 'local-dev', localHost: true });
+    f.env.ACCESS_DEV_USER = undefined;
+    expect(await (await f.app.request('http://127.0.0.1:5180/api/me', {}, f.env)).json()).toEqual({ signedIn: false, email: null, via: null, localHost: true });
+  });
+
+  it('sends sign-in back to the app so Cloudflare Access can prompt on the way', async () => {
+    const f = fixture();
+    const response = await f.request('/api/me/sign-in', null);
+    expect(response.status).toBe(302);
+    expect(response.headers.get('location')).toBe('/');
+    expect(response.headers.get('cache-control')).toBe('no-store');
+  });
+});

@@ -113,6 +113,18 @@ export function createDemoClient(backend: DemoBackend, options: DemoClientOption
       return { visionConfigured: false, visionProvider: 'fallback', visionSource: 'fallback' } as const;
     },
 
+    async getAccount() {
+      return { signedIn: false, email: null, via: null, localHost: false };
+    },
+
+    signInUrl(): never {
+      throw new DemoError('The demo does not use accounts.');
+    },
+
+    signOutUrl(): never {
+      throw new DemoError('The demo does not use accounts.');
+    },
+
     async getVisionSettings() {
       return {
         signedIn: false,

@@ -8,6 +8,12 @@ export interface AccessIdentity {
 
 const LOCAL_HOST = /^(localhost|127\.0\.0\.1|\[::1\]|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/;
 
+export const LOCAL_DEV_SUBJECT = 'layerhouse:local-dev';
+
+export function isLocalRequest(request: Request): boolean {
+  return LOCAL_HOST.test(new URL(request.url).hostname);
+}
+
 const jwksCache = new WeakMap<typeof fetch, Map<string, JWTVerifyGetKey>>();
 
 export function accessIssuer(teamDomain: string): string {
@@ -66,8 +72,8 @@ export async function resolveIdentity(
     }
   }
   const devUser = env.ACCESS_DEV_USER?.trim();
-  if (!token && devUser && LOCAL_HOST.test(new URL(request.url).hostname)) {
-    return { sub: 'layerhouse:local-dev', email: devUser };
+  if (!token && devUser && isLocalRequest(request)) {
+    return { sub: LOCAL_DEV_SUBJECT, email: devUser };
   }
   return null;
 }

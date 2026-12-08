@@ -1,7 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { routeHref } from '../lib/route';
 import { Button } from './ui/button';
-import { Barcode, Camera, Disc3, FileSpreadsheet, MapPin, PenLine, Plus, Printer, ScanLine, Settings2 } from 'lucide-react';
+import { Barcode, Camera, CircleUserRound, Disc3, FileSpreadsheet, MapPin, PenLine, Plus, Printer, ScanLine, Settings2 } from 'lucide-react';
 
 export type WorkshopSection = 'filaments' | 'locations' | 'printers';
 
@@ -21,6 +21,9 @@ interface WorkshopNavigationProps {
   onBarcode: () => void;
   onImport: () => void;
   onVisionSettings?: () => void;
+  accountInitial?: string | null;
+  accountLabel?: string;
+  onAccount?: () => void;
 }
 
 const dockButton = 'group relative grid size-11 place-items-center rounded-full text-subtle transition-colors duration-200 hover:bg-white/12 focus-visible:outline-subtle';
@@ -67,7 +70,7 @@ function SectionTabs({ section, spoolCount, overdueCount, onNavigate, className 
   );
 }
 
-export function WorkshopNavigation({ section, spoolCount, overdueCount, onNavigate, onManual, onPhoto, onBarcode, onImport, onVisionSettings }: WorkshopNavigationProps) {
+export function WorkshopNavigation({ section, spoolCount, overdueCount, onNavigate, onManual, onPhoto, onBarcode, onImport, onVisionSettings, accountInitial, accountLabel = 'Account', onAccount }: WorkshopNavigationProps) {
   const intake = useRef<HTMLDetailsElement>(null);
   const actions = [
     { label: 'Enter details manually', icon: PenLine, run: onManual },
@@ -89,8 +92,13 @@ export function WorkshopNavigation({ section, spoolCount, overdueCount, onNaviga
             </span>
           </a>
           <SectionTabs {...tabs} className="hidden md:block" />
-          <div className="flex justify-end lg:w-[188px]">
+          <div className="flex items-center justify-end gap-1 lg:w-[188px]">
             {onVisionSettings && <Button variant="ghost" size="icon" aria-label="AI vision settings" onPress={onVisionSettings}><Settings2 aria-hidden="true" /></Button>}
+            {onAccount && <Button variant="ghost" size="icon" aria-label={accountLabel} onPress={onAccount}>
+              {accountInitial
+                ? <span aria-hidden="true" className="grid size-8 place-items-center rounded-full bg-ink text-sm font-semibold text-subtle">{accountInitial}</span>
+                : <CircleUserRound aria-hidden="true" />}
+            </Button>}
           </div>
         </div>
         <SectionTabs {...tabs} className="px-4 pb-3 md:hidden" />

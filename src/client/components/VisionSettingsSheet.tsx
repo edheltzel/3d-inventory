@@ -142,7 +142,7 @@ export function VisionSettingsSheet({ redirectOutcome, onClose, onConfigChange }
               </LinkButton>
             )}
             {!settings.signedIn ? (
-              <p className="text-sm text-muted-foreground">Sign in through Cloudflare Access to use your own key.</p>
+              <p className="text-sm text-muted-foreground">Sign in from the account menu to use your own key.</p>
             ) : !settings.storageReady ? (
               <p className="text-sm text-muted-foreground">Personal key storage is not set up on this server.</p>
             ) : (

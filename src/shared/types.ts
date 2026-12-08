@@ -223,6 +223,13 @@ export interface VisionCredentialSummary {
   active: boolean;
 }
 
+export interface AccountStatus {
+  signedIn: boolean;
+  email: string | null;
+  via: 'access' | 'local-dev' | null;
+  localHost: boolean;
+}
+
 export interface VisionSettings {
   signedIn: boolean;
   email: string | null;

@@ -23,6 +23,7 @@ import {
   savePhotoToR2,
   servePhotoFromR2,
 } from './photos';
+import { registerAccountRoutes } from './accountRoutes';
 import { seedSampleWorkshop } from './seed';
 import { analyzeFilamentPhoto, buildFallbackVisionResult, getVisionConfigStatus, serverVisionCredential } from './vision';
 import {
@@ -216,6 +217,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   app.get('/api/config/status', configHandler);
 
   registerVisionCredentialRoutes(app, fetchFn);
+  registerAccountRoutes(app, fetchFn);
 
   // ---- Sample Data Seed ----
 
