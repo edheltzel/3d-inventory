@@ -98,7 +98,7 @@ What each `components/ui` file is built on. Checked on 2026-12-07 against `react
 
 ## Shell (WorkshopNavigation.tsx)
 
-- **Top bar:** a 40px ink logo tile with the name and subtitle, and pill tabs in a glass track (Filament with spool count, Locations, Printers with an overdue count in red). The active tab is an ink pill that slides. On phones the tabs sit in a full-width row under the logo.
+- **Top bar:** a 40px ink tile holding the paper Solid Stamp, with the name and subtitle, and pill tabs in a glass track (Filament with spool count, Locations, Printers with an overdue count in red). The active tab is an ink pill that slides. On phones the tabs sit in a full-width row under the logo.
 - **Dock:** an ink pill of 44px round buttons: Add spool (opens the four intake choices), photo, scan label or barcode, import. Vertical on the left edge on lg with tooltips on the right; bottom center on phones above the safe area. Content keeps 120px bottom padding on phones.
 
 ## Pages
