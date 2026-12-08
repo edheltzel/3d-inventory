@@ -306,7 +306,10 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
     const userCredential = await unlockUserCredential(context);
     if (userCredential && context.identity && context.active) {
       const result = await analyzeFilamentPhoto(input, c.env, fetchFn, userCredential);
-      await context.store.recordUse(context.identity.sub, context.active, result.notice);
+      try {
+        await context.store.recordUse(context.identity.sub, context.active, result.notice);
+      } catch {
+      }
       return c.json(result);
     }
     if (context.active) {

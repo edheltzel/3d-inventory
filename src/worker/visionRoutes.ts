@@ -82,7 +82,11 @@ export async function unlockUserCredential(context: UserVisionContext): Promise<
     const apiKey = await openSecret(kek, active.sealed, credentialAad(identity.sub, active.provider));
     return { provider: active.provider, apiKey, model: active.model, source: 'user' };
   } catch {
-    await store.recordUse(identity.sub, active, 'The saved key could not be unlocked. Add it again.');
+    try {
+      await store.recordUse(identity.sub, active, 'The saved key could not be unlocked. Add it again.');
+    } catch {
+      return null;
+    }
     return null;
   }
 }
