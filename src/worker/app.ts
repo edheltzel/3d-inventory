@@ -311,7 +311,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
     }
     if (context.active) {
       if (context.kek) await recordCredentialUse(context, 'The saved key could not be unlocked. Add it again.');
-      return c.json(buildFallbackVisionResult(input, 'Could not unlock your saved key. Color only was used. Add the key again in AI vision settings.'));
+      return c.json(buildFallbackVisionResult(input, 'Could not unlock your saved key. Color only was used. Open AI vision settings to see your options.'));
     }
     return c.json(await analyzeFilamentPhoto(input, c.env, fetchFn));
   });

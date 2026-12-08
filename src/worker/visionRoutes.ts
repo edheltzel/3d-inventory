@@ -62,12 +62,17 @@ async function loadKek(env: WorkerEnv): Promise<CryptoKey | null> {
   }
 }
 
-export async function loadUserVisionContext(c: WorkerContext, fetchFn: typeof fetch): Promise<UserVisionContext> {
+async function loadVisionStorage(c: WorkerContext, fetchFn: typeof fetch): Promise<Omit<UserVisionContext, 'active'>> {
   const identity = await resolveIdentity(c.req.raw, c.env, fetchFn);
   const kek = await loadKek(c.env);
   const store = new VisionCredentialStore(c.env.DB);
-  const active = identity ? await store.active(identity.sub) : null;
-  return { identity, kek, store, active };
+  return { identity, kek, store };
+}
+
+export async function loadUserVisionContext(c: WorkerContext, fetchFn: typeof fetch): Promise<UserVisionContext> {
+  const context = await loadVisionStorage(c, fetchFn);
+  const active = context.identity ? await context.store.active(context.identity.sub) : null;
+  return { ...context, active };
 }
 
 export async function configStatusFor(env: WorkerEnv, context: UserVisionContext) {
@@ -156,7 +161,7 @@ export function registerVisionCredentialRoutes(app: WorkerApp, fetchFn: typeof f
   });
 
   app.get('/api/me/vision-credential', async (c) => {
-    const context = await loadUserVisionContext(c, fetchFn);
+    const context = await loadVisionStorage(c, fetchFn);
     const credentials = context.identity ? await context.store.list(context.identity.sub) : [];
     const active = credentials.find((credential) => credential.enabled) ?? null;
     const { visionSource } = await configStatusFor(c.env, { ...context, active });
