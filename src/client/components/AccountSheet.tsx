@@ -65,6 +65,10 @@ export function AccountSheet({ account, loadError, onClose }: AccountSheetProps)
               <p className="rounded-xl border border-line px-3 py-2.5 text-xs text-muted-foreground">
                 Local dev: add <code className="font-mono text-ink">ACCESS_DEV_USER=you@example.com</code> to <code className="font-mono text-ink">.dev.vars</code> and restart the dev server to sign in.
               </p>
+            ) : !account.signInAvailable ? (
+              <p className="rounded-xl border border-line px-3 py-2.5 text-xs text-muted-foreground">
+                This Layerhouse has no Cloudflare Access login yet. Whoever runs it can add one by setting <code className="font-mono text-ink">ACCESS_TEAM_DOMAIN</code> and <code className="font-mono text-ink">ACCESS_AUD</code> (see the README).
+              </p>
             ) : (
               <section className="space-y-2">
                 <LinkButton href={api.signInUrl()} className="w-full"><LogIn aria-hidden="true" /> Sign in</LinkButton>

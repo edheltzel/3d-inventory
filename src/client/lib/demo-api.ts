@@ -114,7 +114,7 @@ export function createDemoClient(backend: DemoBackend, options: DemoClientOption
     },
 
     async getAccount() {
-      return { signedIn: false, email: null, via: null, localHost: false };
+      return { signedIn: false, email: null, via: null, localHost: false, signInAvailable: false };
     },
 
     signInUrl(): never {

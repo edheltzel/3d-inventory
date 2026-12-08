@@ -443,6 +443,7 @@ async function callXaiVision(
     body: JSON.stringify({
       model: credential.model || DEFAULT_XAI_VISION_MODEL,
       instructions: VISION_SYSTEM_PROMPT,
+      store: false,
       reasoning: { effort: 'low' },
       max_output_tokens: 350,
       input: [

@@ -14,6 +14,7 @@ export function registerAccountRoutes(app: Hono<{ Bindings: WorkerEnv }>, fetchF
       email: identity?.email ?? null,
       via: identity ? (identity.sub === LOCAL_DEV_SUBJECT ? 'local-dev' : 'access') : null,
       localHost: isLocalRequest(c.req.raw),
+      signInAvailable: Boolean(c.env.ACCESS_TEAM_DOMAIN?.trim() && c.env.ACCESS_AUD?.trim()),
     };
     c.header('Cache-Control', 'no-store');
     return c.json(status);

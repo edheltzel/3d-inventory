@@ -228,6 +228,7 @@ export interface AccountStatus {
   email: string | null;
   via: 'access' | 'local-dev' | null;
   localHost: boolean;
+  signInAvailable: boolean;
 }
 
 export interface VisionSettings {

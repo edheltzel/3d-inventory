@@ -174,7 +174,7 @@ Use `npm run build:demo` to build into `dist-demo/` and `npm run deploy:demo` to
    npx cf kv namespaces create --title 3d-inventory-cache
    ```
 
-3. **Update `cloudflare.config.ts`**: put the D1 `uuid` into `DB.id` and the KV `id` into `CACHE.id`, and the D1 id into the `db:migrate:*` scripts in `package.json`. The CACHE namespace holds the shared Open Filament Database GTIN index. D1 holds the short-lived OpenRouter login attempts. Set `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` (the Application Audience tag, not the application ID), and `ACCESS_ALLOWED_EMAIL` to match your Cloudflare Access application and policy. Never set `ACCESS_DEV_USER` in production. Run `npm run cf-typegen` after changing bindings.
+3. **Update `cloudflare.config.ts`**: put the D1 `uuid` into `DB.id` and the KV `id` into `CACHE.id`, and the D1 id into the `db:migrate:*` scripts in `package.json`. The CACHE namespace holds the shared Open Filament Database GTIN index. D1 holds the short-lived OpenRouter login attempts. Set `ACCESS_TEAM_DOMAIN`, `ACCESS_AUD` (the Application Audience tag, not the application ID), and `ACCESS_ALLOWED_EMAIL` to match your Cloudflare Access application and policy. `ACCESS_ALLOWED_EMAIL` takes one address; leave it unset when your Access policy lets several people in, or everyone but that person shows as signed out. Never set `ACCESS_DEV_USER` in production. Run `npm run cf-typegen` after changing bindings.
 
 4. **Apply D1 migrations to remote**:
 
