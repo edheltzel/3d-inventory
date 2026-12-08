@@ -112,7 +112,7 @@ describe('vision credentials', () => {
       method: 'PUT', headers: { 'Cf-Access-Authenticated-User-Email': EMAIL },
     });
     expect(headerOnly.status).toBe(401);
-    expect((await f.photo(null)).status).toBe(401);
+    expect(await (await f.photo(null)).json()).toMatchObject({ visionSource: 'fallback', provider: 'local_color' });
     expect((await f.save()).status).toBe(200);
   });
 
@@ -204,7 +204,12 @@ describe('vision credentials', () => {
     const f = fixture();
     const config = async () => (await f.request('/api/config', null)).json();
     expect(await config()).toMatchObject({ visionConfigured: false, visionSource: 'fallback' });
-    expect((await f.photo(null)).status).toBe(401);
+    const unsigned = await f.photo(null);
+    expect(unsigned.status).toBe(200);
+    expect(await unsigned.json()).toMatchObject({ visionSource: 'fallback', provider: 'local_color', notice: expect.stringContaining('Sign in') });
+    f.env.OPENAI_API_KEY = undefined;
+    expect(await (await f.photo(null)).json()).toMatchObject({ visionSource: 'fallback', notice: expect.stringContaining('not set up') });
+    f.env.OPENAI_API_KEY = 'server-token';
     expect(f.providerRequests).toHaveLength(0);
 
     f.env.SERVER_VISION_WITHOUT_ACCESS = 'true';

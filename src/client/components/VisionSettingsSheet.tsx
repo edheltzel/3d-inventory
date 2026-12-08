@@ -87,7 +87,7 @@ export function VisionSettingsSheet({ redirectOutcome, onClose, onConfigChange }
   }
 
   return (
-    <Sheet label="AI vision" className="max-w-md" onClose={onClose}>
+    <Sheet label="AI vision" className="max-w-md" onClose={() => { if (!busy) onClose(); }}>
       <SheetHeader>
         <div className="space-y-1">
           <SheetTitle>AI vision</SheetTitle>

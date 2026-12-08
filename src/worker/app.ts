@@ -24,7 +24,7 @@ import {
   servePhotoFromR2,
 } from './photos';
 import { seedSampleWorkshop } from './seed';
-import { analyzeFilamentPhoto, buildFallbackVisionResult } from './vision';
+import { analyzeFilamentPhoto, buildFallbackVisionResult, serverVisionCredential } from './vision';
 import {
   configStatusFor,
   loadUserVisionContext,
@@ -266,10 +266,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   app.post('/api/vision/analyze-filament', async (c) => {
     const context = await loadUserVisionContext(c, fetchFn);
     const requester = visionRequester(context);
-    if (!requester) {
-      return c.json({ error: 'Sign in through Cloudflare Access first.' }, 401);
-    }
-    if (!(await context.store.allowAnalysis(requester))) {
+    if (requester && !(await context.store.allowAnalysis(requester))) {
       c.header('Retry-After', '60');
       return c.json({ error: 'Too many photo analyses. Try again in a minute.' }, 429);
     }
@@ -312,6 +309,11 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
     }
 
     const input = { imageBase64, mimeType, fallbackColorHex, fallbackColorName };
+    if (!requester) {
+      return c.json(buildFallbackVisionResult(input, serverVisionCredential(c.env)
+        ? 'Sign in through Cloudflare Access to use AI vision. The spool color was read locally. Review details below.'
+        : 'AI vision is not set up on this server. The spool color was read locally. Review details below.'));
+    }
     const userCredential = await unlockUserCredential(context);
     if (userCredential) {
       const result = await analyzeFilamentPhoto(input, c.env, fetchFn, userCredential);
