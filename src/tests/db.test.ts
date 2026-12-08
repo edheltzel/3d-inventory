@@ -185,6 +185,59 @@ describe('D1InventoryStore (Cloudflare D1 schema & CRUD)', () => {
     expect(await store.getFilamentById(competitor.id)).toMatchObject({ printerId: null, location: 'Workshop / Shelf 3' });
   });
 
+  const raceOn = (trigger: string, competing: () => Promise<unknown>) => {
+    const read = store.getFilamentById.bind(store);
+    let raced = false;
+    vi.spyOn(store, 'getFilamentById').mockImplementation(async (id) => {
+      const found = await read(id);
+      if (id === trigger && !raced) {
+        raced = true;
+        await competing();
+      }
+      return found;
+    });
+  };
+
+  it('rolls back the whole swap when the incoming spool is deleted mid-request', async () => {
+    const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
+    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id });
+    const other = await store.createFilament({
+      brand: 'Prusament', colorName: 'Other', colorHex: '#F97316', material: 'PETG', printerId: printer.id, printerLoad: 'add',
+    });
+    const incoming = await store.createFilament({ brand: 'Polymaker', colorName: 'Teal', colorHex: '#0D9488', material: 'PLA' });
+    const mounted = async () => (await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id).sort();
+
+    raceOn(usedUp.id, () => store.deleteFilament(incoming.id));
+    await expect(store.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: usedUp.id })).rejects.toThrow('Refresh and try again');
+    vi.restoreAllMocks();
+    expect(await store.getFilamentById(usedUp.id)).toMatchObject({ printerId: printer.id });
+    expect(await mounted()).toEqual([usedUp.id, other.id].sort());
+    expect((await store.listLocations()).some((location) => location.id === PUT_AWAY_LOCATION_ID)).toBe(false);
+  });
+
+  it('rolls back the whole swap when the used-up spool is deleted mid-request', async () => {
+    const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
+    const usedUp = await store.createFilament({ brand: 'Prusament', colorName: 'Empty', colorHex: '#F97316', material: 'PETG', printerId: printer.id });
+    const other = await store.createFilament({
+      brand: 'Prusament', colorName: 'Other', colorHex: '#F97316', material: 'PETG', printerId: printer.id, printerLoad: 'add',
+    });
+    const incoming = await store.createFilament({ brand: 'Polymaker', colorName: 'Teal', colorHex: '#0D9488', material: 'PLA' });
+    const mounted = async () => (await store.getPrinterById(printer.id))?.mountedFilaments.map((spool) => spool.id).sort();
+
+    raceOn(usedUp.id, () => store.deleteFilament(usedUp.id));
+    await expect(store.updateFilament(incoming.id, { printerId: printer.id, retireFilamentId: usedUp.id })).rejects.toThrow('no longer on this printer');
+    vi.restoreAllMocks();
+    expect(await mounted()).toEqual([other.id]);
+    expect((await store.getFilamentById(incoming.id))?.printerId).toBeNull();
+
+    raceOn(other.id, () => store.deleteFilament(other.id));
+    await expect(store.createFilament({
+      brand: 'Bambu', colorName: 'Fresh', colorHex: '#FFFFFF', material: 'PLA', printerId: printer.id, retireFilamentId: other.id,
+    })).rejects.toThrow('no longer on this printer');
+    vi.restoreAllMocks();
+    expect((await store.listFilaments()).map((spool) => spool.id)).toEqual([incoming.id]);
+  });
+
   it('refuses a put back once the spool has left To put away', async () => {
     const printer = await store.createPrinter({ name: 'Prusa MK4S', brand: 'Prusa Research', model: 'MK4S' });
     const shelf = await store.ensureLocationPath('Workshop / Shelf 2');
