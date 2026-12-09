@@ -40,8 +40,11 @@ export const COLOR_FAMILY_LABELS: Record<ColorFamily, string> = {
 
 export type FilamentSource = 'ai_vision' | 'color_fallback' | 'manual';
 
+export const PRINTER_LOADS = ['swap', 'add'] as const;
+export type PrinterLoad = (typeof PRINTER_LOADS)[number];
+
 export interface FilamentSourcedData {
-  provider?: 'openai' | 'anthropic' | 'local_color' | 'manual';
+  provider?: 'openai' | 'anthropic' | 'openrouter' | 'xai' | 'local_color' | 'manual';
   detectedAt?: string;
   confidence?: 'high' | 'medium' | 'low';
   brand?: string | null;
@@ -67,6 +70,7 @@ export interface Filament {
   location: string;
   locationId: string | null;
   locationConfirmedAt: string | null;
+  lastLocationId: string | null;
   printerId: string | null;
   photoUrl: string | null;
   notes: string;
@@ -88,6 +92,10 @@ export interface FilamentInput {
   location?: string;
   locationId?: string | null;
   printerId?: string | null;
+  printerLoad?: PrinterLoad;
+  retireFilamentId?: string | null;
+  expectedLocationId?: string | null;
+  expectedPrinterSpoolIds?: string[];
   photoUrl?: string | null;
   notes?: string;
   source?: FilamentSource;
@@ -183,9 +191,12 @@ export interface PrinterWithDetails extends Printer {
   dueSoonCount: number;
 }
 
+export type VisionSource = 'user' | 'server' | 'fallback';
+
 export interface VisionAnalysisResult {
   mode: 'ai' | 'fallback';
-  provider: 'openai' | 'anthropic' | 'local_color';
+  provider: 'openai' | 'anthropic' | 'openrouter' | 'xai' | 'local_color';
+  visionSource?: VisionSource;
   notice: string | null;
   confidence: 'high' | 'medium' | 'low';
   detected: {
@@ -201,5 +212,38 @@ export interface VisionAnalysisResult {
 
 export interface ConfigStatus {
   visionConfigured: boolean;
-  visionProvider: 'openai' | 'anthropic' | 'fallback';
+  savedVisionKeyUnreadable?: boolean;
+  visionProvider: 'openai' | 'anthropic' | 'openrouter' | 'xai' | 'fallback';
+  visionSource: VisionSource;
+}
+
+export type VisionCredentialProvider = 'openai' | 'anthropic' | 'openrouter' | 'xai';
+export type VisionCredentialSource = 'byok' | 'openrouter_oauth';
+
+export interface VisionCredentialSummary {
+  provider: VisionCredentialProvider;
+  source: VisionCredentialSource;
+  model: string | null;
+  keyHint: string;
+  connectedAt: string;
+  lastUsedAt: string | null;
+  lastError: string | null;
+  active: boolean;
+}
+
+export interface AccountStatus {
+  signedIn: boolean;
+  email: string | null;
+  via: 'access' | 'local-dev' | null;
+  localHost: boolean;
+  signInAvailable: boolean;
+}
+
+export interface VisionSettings {
+  signedIn: boolean;
+  email: string | null;
+  storageReady: boolean;
+  serverConfigured: boolean;
+  visionSource: VisionSource;
+  credentials: VisionCredentialSummary[];
 }

@@ -1,11 +1,12 @@
-import { Hono } from 'hono';
+import { Hono, type Context, type Handler } from 'hono';
 import { z } from 'zod';
 import {
   FILAMENT_MATERIALS,
+  PRINTER_LOADS,
   PRINTER_STATUSES,
   type FilamentSourcedData,
 } from '../shared/types';
-import { D1InventoryStore, LocationError } from './db';
+import { D1InventoryStore, LocationError, SpoolSwapError } from './db';
 import { MAX_LOCATION_LEVELS, splitLocationPath } from '../shared/locations';
 import {
   lookupGtin, normalizeGtin, OFD_REFRESH_DAYS, OFD_REFRESH_INTERVALS,
@@ -23,8 +24,17 @@ import {
   savePhotoToR2,
   servePhotoFromR2,
 } from './photos';
+import { registerAccountRoutes } from './accountRoutes';
 import { seedSampleWorkshop } from './seed';
-import { analyzeFilamentPhoto, getVisionConfigStatus } from './vision';
+import { analyzeFilamentPhoto, buildFallbackVisionResult, getVisionConfigStatus, serverVisionCredential } from './vision';
+import {
+  configStatusFor,
+  loadUserVisionContext,
+  recordCredentialUse,
+  registerVisionCredentialRoutes,
+  unlockUserCredential,
+  visionRequester,
+} from './visionRoutes';
 
 export interface WorkerAppOptions {
   fetchFn?: typeof fetch;
@@ -42,13 +52,18 @@ const filamentCreateSchema = z.object({
   location: z.string().trim().max(400).optional(),
   locationId: z.string().trim().min(1).nullable().optional(),
   printerId: z.string().trim().nullable().optional(),
+  printerLoad: z.enum(PRINTER_LOADS).optional(),
+  retireFilamentId: z.string().trim().min(1).nullable().optional(),
+  expectedPrinterSpoolIds: z.array(z.string().trim().min(1)).max(100).optional(),
   photoUrl: z.string().trim().max(500).nullable().optional(),
   notes: z.string().max(2000).optional(),
   source: z.enum(['ai_vision', 'color_fallback', 'manual']).optional(),
   sourced: z.record(z.unknown()).nullable().optional(),
 });
 
-const filamentUpdateSchema = filamentCreateSchema.partial();
+const filamentUpdateSchema = filamentCreateSchema.partial().extend({
+  expectedLocationId: z.string().trim().min(1).nullable().optional(),
+});
 
 const printerCreateSchema = z.object({
   name: z.string().trim().min(1, 'Printer name is required').max(120),
@@ -167,6 +182,8 @@ async function loadGtinIndex(
   return index;
 }
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
 async function readJsonBody(request: Request): Promise<unknown> {
   try {
     return await request.json();
@@ -179,20 +196,45 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   const fetchFn = options.fetchFn ?? fetch;
   const app = new Hono<{ Bindings: WorkerEnv }>();
 
+  app.use('/api/*', async (c, next) => {
+    if (SAFE_METHODS.has(c.req.method)) return next();
+    const fetchSite = c.req.header('sec-fetch-site');
+    const origin = c.req.header('origin');
+    const crossSite = fetchSite ? fetchSite !== 'same-origin' : Boolean(origin) && origin !== new URL(c.req.url).origin;
+    if (crossSite) return c.json({ error: 'Cross-site requests are not allowed.' }, 403);
+    return next();
+  });
+
+  const safeConfigStatus = async (c: Context<{ Bindings: WorkerEnv }>) => {
+    try {
+      return await configStatusFor(c.env, await loadUserVisionContext(c, fetchFn));
+    } catch {
+      console.warn('Could not load vision status');
+      return getVisionConfigStatus();
+    }
+  };
+
   // ---- Health & Config Status ----
 
   app.get('/api/health', async (c) => {
     const store = new D1InventoryStore(c.env.DB);
+    c.header('Cache-Control', 'no-store');
     return c.json({
       ok: true,
-      ...getVisionConfigStatus(c.env),
+      ...(await safeConfigStatus(c)),
       isEmpty: await store.isEmpty(),
     });
   });
 
-  app.get('/api/config/status', (c) => {
-    return c.json(getVisionConfigStatus(c.env));
-  });
+  const configHandler: Handler<{ Bindings: WorkerEnv }> = async (c) => {
+    c.header('Cache-Control', 'no-store');
+    return c.json(await safeConfigStatus(c));
+  };
+  app.get('/api/config', configHandler);
+  app.get('/api/config/status', configHandler);
+
+  registerVisionCredentialRoutes(app, fetchFn);
+  registerAccountRoutes(app, fetchFn);
 
   // ---- Sample Data Seed ----
 
@@ -288,11 +330,40 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       fallbackColorName = parsed.data.fallbackColorName;
     }
 
-    const result = await analyzeFilamentPhoto(
-      { imageBase64, mimeType, fallbackColorHex, fallbackColorName },
-      c.env,
-      fetchFn
-    );
+    const input = { imageBase64, mimeType, fallbackColorHex, fallbackColorName };
+    const storageFallback = () => c.json(buildFallbackVisionResult(input, 'Could not load your AI vision settings. The spool color was read locally. Review details below.'));
+    let context: Awaited<ReturnType<typeof loadUserVisionContext>>;
+    try {
+      context = await loadUserVisionContext(c, fetchFn);
+    } catch {
+      return storageFallback();
+    }
+    const requester = visionRequester(context);
+    if (!requester) {
+      return c.json(buildFallbackVisionResult(input, serverVisionCredential(c.env)
+        ? 'Sign in through Cloudflare Access to use AI vision. The spool color was read locally. Review details below.'
+        : 'AI vision is not set up on this server. The spool color was read locally. Review details below.'));
+    }
+    const userCredential = await unlockUserCredential(context);
+    if (!userCredential && context.active) {
+      if (context.kek) await recordCredentialUse(context, 'The saved key could not be unlocked. Add it again.');
+      return c.json(buildFallbackVisionResult(input, 'Could not unlock your saved key. Color only was used. Open AI vision settings to see your options.'));
+    }
+    const credential = userCredential ?? serverVisionCredential(c.env);
+    let allowed = true;
+    if (credential) {
+      try {
+        allowed = await context.store.allowAnalysis(requester);
+      } catch {
+        return storageFallback();
+      }
+    }
+    if (!allowed) {
+      c.header('Retry-After', '60');
+      return c.json({ error: 'Too many photo analyses. Try again in a minute.' }, 429);
+    }
+    const result = await analyzeFilamentPhoto(input, c.env, fetchFn, credential);
+    if (userCredential) await recordCredentialUse(context, result.notice);
     return c.json(result);
   });
 
@@ -337,10 +408,14 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       return c.json({ error: 'Referenced printer does not exist' }, 400);
     }
 
+    const retiring = data.retireFilamentId ? await store.getFilamentById(data.retireFilamentId) : null;
     const filament = await store.createFilament({
       ...data,
       sourced: (data.sourced ?? null) as FilamentSourcedData | null,
     });
+    if (retiring && !(await store.getFilamentById(retiring.id))) {
+      await deletePhotoFromR2(c.env.PHOTOS, retiring.photoUrl);
+    }
     return c.json({ filament }, 201);
   });
 
@@ -369,10 +444,14 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
       return c.json({ error: 'Filament not found' }, 404);
     }
 
+    const retiring = data.retireFilamentId ? await store.getFilamentById(data.retireFilamentId) : null;
     const updated = await store.updateFilament(id, {
       ...data,
       sourced: undefined,
     });
+    if (retiring && !(await store.getFilamentById(retiring.id))) {
+      await deletePhotoFromR2(c.env.PHOTOS, retiring.photoUrl);
+    }
 
     if (
       data.photoUrl !== undefined &&
@@ -666,6 +745,7 @@ export function createWorkerApp(options: WorkerAppOptions = {}) {
   });
 
   app.onError((err, c) => {
+    if (err instanceof SpoolSwapError) return c.json({ error: err.message }, 409);
     if (err instanceof PhotoValidationError || err instanceof LocationError) {
       return c.json({ error: err.message }, 400);
     }

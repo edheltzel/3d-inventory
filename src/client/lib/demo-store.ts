@@ -3,6 +3,9 @@ import {
   locationDepth,
   locationPathFor,
   MAX_LOCATION_LEVELS,
+  nextLastLocationId,
+  PUT_AWAY_LOCATION_ID,
+  PUT_AWAY_LOCATION_NAME,
   type StorageLocation,
   type StorageLocationInput,
 } from '../../shared/locations';
@@ -84,12 +87,12 @@ export class DemoInventory {
           [f.brand, f.colorName, f.material, f.location, f.notes].some((value) => value.toLowerCase().includes(search))
       )
       .sort(byNewest)
-      .map((f) => ({ ...f }));
+      .map((f) => ({ ...f, lastLocationId: f.lastLocationId ?? null }));
   }
 
   getFilament(id: string): Filament | null {
     const found = this.state.filaments.find((f) => f.id === id);
-    return found ? { ...found } : null;
+    return found ? { ...found, lastLocationId: found.lastLocationId ?? null } : null;
   }
 
   createFilament(input: FilamentInput): Filament {
@@ -98,11 +101,13 @@ export class DemoInventory {
       throw new DemoError('Referenced printer does not exist');
     }
     const now = this.stamp();
+    const id = crypto.randomUUID();
     const colorHex = normalizeHexColor(input.colorHex, '#6B7280');
     const freshWeightG = Math.max(0, Math.round(input.freshWeightG ?? 1000));
     const resolved = this.resolveFilamentLocation(input.location, input.locationId, printerId);
+    this.unload(printerId, null, id, input, now);
     const filament: Filament = {
-      id: crypto.randomUUID(),
+      id,
       brand: input.brand.trim() || 'Generic',
       colorName: input.colorName.trim() || 'Unknown Color',
       colorHex,
@@ -115,6 +120,7 @@ export class DemoInventory {
       location: resolved.location,
       locationId: resolved.locationId,
       locationConfirmedAt: now,
+      lastLocationId: null,
       printerId,
       photoUrl: input.photoUrl ?? null,
       notes: input.notes?.trim() ?? '',
@@ -130,6 +136,9 @@ export class DemoInventory {
   updateFilament(id: string, patch: Partial<FilamentInput>): Filament {
     const existing = this.state.filaments.find((f) => f.id === id);
     if (!existing) throw new DemoError('Filament not found');
+    if (patch.expectedLocationId && (existing.locationId !== patch.expectedLocationId || existing.printerId)) {
+      throw new DemoError('That spool has moved since you loaded it. Refresh and try again.');
+    }
     if (patch.printerId && !this.state.printers.some((p) => p.id === patch.printerId)) {
       throw new DemoError('Referenced printer does not exist');
     }
@@ -143,6 +152,7 @@ export class DemoInventory {
     const locationChanged =
       resolved.location !== existing.location || resolved.locationId !== existing.locationId || printerId !== existing.printerId;
     const now = this.stamp();
+    this.unload(printerId, existing.printerId, id, patch, now);
     Object.assign(existing, {
       brand: patch.brand !== undefined ? patch.brand.trim() || 'Generic' : existing.brand,
       colorName: patch.colorName !== undefined ? patch.colorName.trim() || 'Unknown Color' : existing.colorName,
@@ -157,12 +167,56 @@ export class DemoInventory {
       location: resolved.location,
       locationId: resolved.locationId,
       locationConfirmedAt: locationChanged ? now : existing.locationConfirmedAt,
+      lastLocationId: nextLastLocationId(existing.locationId, resolved.locationId, existing.lastLocationId ?? null),
       printerId,
       photoUrl: patch.photoUrl !== undefined ? patch.photoUrl : existing.photoUrl,
       notes: patch.notes !== undefined ? patch.notes.trim() : existing.notes,
       updatedAt: now,
     } satisfies Partial<Filament>);
     return { ...existing };
+  }
+
+  private unload(
+    printerId: string | null,
+    previousPrinterId: string | null,
+    keepId: string,
+    input: Pick<FilamentInput, 'printerLoad' | 'retireFilamentId' | 'expectedPrinterSpoolIds'>,
+    now: string
+  ): void {
+    const retireId = input.retireFilamentId ?? null;
+    const swapping = Boolean(printerId) && printerId !== previousPrinterId && input.printerLoad === 'swap';
+    const expected = input.expectedPrinterSpoolIds;
+    const onPrinter = this.state.filaments.filter((f) => f.printerId === printerId && f.id !== keepId).map((f) => f.id);
+    if (swapping && expected && (onPrinter.some((id) => !expected.includes(id)) || expected.some((id) => !onPrinter.includes(id)))) {
+      throw new DemoError('The spools on that printer changed since you opened this. Check the update and save again.');
+    }
+    if (retireId && (!swapping || retireId === keepId)) {
+      throw new DemoError('Only a spool coming off the printer can be deleted.');
+    }
+    if (retireId && !this.state.filaments.some((f) => f.id === retireId && f.printerId === printerId)) {
+      throw new DemoError('That spool is no longer on this printer. Refresh and try again.');
+    }
+    if (!swapping || !printerId) return;
+    if (retireId) this.state.filaments = this.state.filaments.filter((f) => f.id !== retireId);
+    this.putAwayFrom(printerId, keepId, now);
+  }
+
+  private putAwayFrom(printerId: string, keepId: string, now: string): void {
+    const displaced = this.state.filaments.filter((f) => f.printerId === printerId && f.id !== keepId);
+    if (!displaced.length) return;
+    if (!this.state.locations.some((l) => l.id === PUT_AWAY_LOCATION_ID)) {
+      this.state.locations.push({
+        id: PUT_AWAY_LOCATION_ID,
+        parentId: null,
+        name: PUT_AWAY_LOCATION_NAME,
+        position: this.state.locations.filter((l) => l.parentId === null).length,
+        createdAt: now,
+      });
+    }
+    const location = locationPathFor(this.state.locations, PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME;
+    for (const f of displaced) {
+      Object.assign(f, { printerId: null, location, locationId: PUT_AWAY_LOCATION_ID, locationConfirmedAt: now, updatedAt: now });
+    }
   }
 
   deleteFilament(id: string): Filament {

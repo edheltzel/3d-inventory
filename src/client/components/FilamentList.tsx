@@ -23,6 +23,7 @@ import {
   type Filament,
   type PrinterWithDetails,
 } from '../../shared/types';
+import { isAwaitingPutAway, locationPathFor, type StorageLocation } from '../../shared/locations';
 import { formatWeight, isLightHex, isLowStock, remainingFraction } from '../lib/format';
 import { StockTiles } from './StockTiles';
 import { Segmented } from './ui/Segmented';
@@ -42,8 +43,10 @@ interface FilamentListProps {
   filaments: Filament[];
   printers: PrinterWithDetails[];
   loading: boolean;
+  locations?: StorageLocation[];
   staleLocationIds?: Set<string>;
   onConfirmLocation?: (filament: Filament) => void;
+  onPutAway?: (filament: Filament) => void;
   onScanNew: () => void;
   onAddManual: () => void;
   onEdit: (filament: Filament) => void;
@@ -58,8 +61,10 @@ export function FilamentList({
   filaments,
   printers,
   loading,
+  locations = [],
   staleLocationIds,
   onConfirmLocation,
+  onPutAway,
   onScanNew,
   onAddManual,
   onEdit,
@@ -77,6 +82,8 @@ export function FilamentList({
   const [viewMode, setViewMode] = useState<'grid' | 'list'>('list');
   const [sortKey, setSortKey] = useState<SortKey>('recent');
   const [lowOnly, setLowOnly] = useState(false);
+
+  const putAwayTarget = (filament: Filament) => locationPathFor(locations, filament.lastLocationId);
 
   const printerNameMap = useMemo(() => {
     const map = new Map<string, string>();
@@ -319,7 +326,18 @@ export function FilamentList({
                   viewMode === 'list' ? 'flex min-h-[52px] flex-col border-b border-line last:border-b-0 hover:bg-white/70 sm:flex-row sm:flex-wrap sm:items-center' : 'pane flex flex-col'
                 }`}
               >
-                {staleLocationIds?.has(filament.id) && onConfirmLocation && (
+                {isAwaitingPutAway(filament) && onPutAway ? (
+                  <button
+                    type="button"
+                    onClick={() => onPutAway(filament)}
+                    className="flex min-h-11 w-full items-center gap-2 bg-warn-soft/70 px-4 py-2 text-left text-xs font-semibold text-warn hover:bg-warn-soft sm:basis-full"
+                  >
+                    <span className="size-1.5 shrink-0 rounded-full bg-warn" aria-hidden="true" />
+                    {putAwayTarget(filament)
+                      ? `Needs a home. Tap to put it back in ${putAwayTarget(filament)}.`
+                      : 'Needs a home. Tap to choose where it goes.'}
+                  </button>
+                ) : staleLocationIds?.has(filament.id) && onConfirmLocation && (
                   <button
                     type="button"
                     onClick={() => onConfirmLocation(filament)}
@@ -332,8 +350,8 @@ export function FilamentList({
                 <div
                   className={
                     viewMode === 'list'
-                      ? 'flex items-center gap-3.5 p-3.5 sm:w-72 sm:shrink-0'
-                      : 'flex items-start gap-3.5 p-4 pb-3'
+                      ? 'relative flex items-center gap-3.5 p-3.5 sm:w-72 sm:shrink-0'
+                      : 'relative flex items-start gap-3.5 p-4 pb-3'
                   }
                 >
                   {/* Thumbnail or styled spool avatar */}
@@ -377,7 +395,14 @@ export function FilamentList({
                     </div>
 
                     <h3 className="mt-0.5 truncate text-base font-semibold text-ink">
-                      {filament.colorName}
+                      <button
+                        type="button"
+                        onClick={() => onEdit(filament)}
+                        className="max-w-full truncate text-left underline-offset-2 after:absolute after:inset-0 after:rounded-lg hover:underline focus-visible:outline-none focus-visible:after:outline-[1.5px] focus-visible:after:outline-ink focus-visible:after:outline-offset-[-3px] focus-visible:after:outline-solid"
+                      >
+                        <span className="sr-only">Edit {filament.brand} </span>
+                        {filament.colorName}
+                      </button>
                     </h3>
 
                     <div className="mt-1.5 flex flex-wrap items-center gap-1.5">

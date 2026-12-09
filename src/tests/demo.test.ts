@@ -3,6 +3,7 @@ import { createDemoClient } from '../client/lib/demo-api';
 import type { DemoBackend } from '../client/lib/demo-backend';
 import type { DemoState } from '../client/lib/demo-store';
 import { isLowStock } from '../client/lib/format';
+import { PUT_AWAY_LOCATION_ID, PUT_AWAY_LOCATION_NAME } from '../shared/locations';
 import { addDaysToIsoDate, todayIsoDate } from '../shared/maintenance';
 
 function memoryBackend(): DemoBackend {
@@ -32,6 +33,42 @@ describe('browser-only demo', () => {
     await api.renameLocation(root.id, 'Moved');
     expect(await api.listFilaments({ search: 'Moved / B' })).toEqual([expect.objectContaining({ id: filament.id, location: 'Moved / B / C / D / E / F' })]);
     expect(await api.listLocations()).not.toContainEqual(expect.objectContaining({ name: 'One' }));
+  });
+
+  it('swaps the loaded spool into To put away unless loading an additional spool', async () => {
+    const { api } = createDemoClient(memoryBackend());
+    const printer = await api.createPrinter({ name: 'Swap printer', model: '', brand: '' });
+    const loaded = await api.createFilament({ ...spool, colorName: 'Loaded', location: 'Test shelf / Bin' });
+    await api.updateFilament(loaded.id, { printerId: printer.id, printerLoad: 'swap' });
+    const extra = await api.createFilament({ ...spool, colorName: 'Extra', printerId: printer.id, printerLoad: 'add' });
+    const mounted = async () => (await api.listPrinters()).find((p) => p.id === printer.id)?.mountedFilaments.map((f) => f.id).sort();
+    expect(await mounted()).toEqual([loaded.id, extra.id].sort());
+
+    const incoming = await api.createFilament({ ...spool, colorName: 'Incoming' });
+    await api.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap' });
+    expect(await mounted()).toEqual([incoming.id]);
+    const [staged] = await api.listFilaments({ search: 'Loaded' });
+    expect(staged).toMatchObject({ printerId: null, locationId: PUT_AWAY_LOCATION_ID, location: PUT_AWAY_LOCATION_NAME, lastLocationId: loaded.locationId });
+    expect((await api.listLocations()).filter((l) => l.id === PUT_AWAY_LOCATION_ID)).toHaveLength(1);
+  });
+
+  it('deletes only the selected used-up spool on swap and rejects a stale selection', async () => {
+    const backend = memoryBackend();
+    const { api } = createDemoClient(backend);
+    const printer = await api.createPrinter({ name: 'Retire printer', model: '', brand: '' });
+    const photo = await api.uploadPhotoDataUrl(pixel);
+    const usedUp = await api.createFilament({ ...spool, colorName: 'Empty', printerId: printer.id, photoUrl: photo.photoUrl });
+    const other = await api.createFilament({ ...spool, colorName: 'Other', printerId: printer.id, printerLoad: 'add' });
+    const incoming = await api.createFilament({ ...spool, colorName: 'Fresh' });
+    const bystander = await api.createFilament({ ...spool, colorName: 'Bystander' });
+
+    await expect(api.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap', retireFilamentId: bystander.id })).rejects.toThrow('no longer on this printer');
+    await api.updateFilament(incoming.id, { printerId: printer.id, printerLoad: 'swap', retireFilamentId: usedUp.id });
+    const ids = (await api.listFilaments()).map((f) => f.id);
+    expect(ids).not.toContain(usedUp.id);
+    expect(await backend.getPhoto(photo.filename)).toBeNull();
+    expect(ids).toEqual(expect.arrayContaining([incoming.id, other.id, bystander.id]));
+    expect((await api.listFilaments({ search: 'Other' }))[0]).toMatchObject({ locationId: PUT_AWAY_LOCATION_ID });
   });
 
   it('keeps the 20% low-stock boundary after saving weights', async () => {

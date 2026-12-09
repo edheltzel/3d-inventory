@@ -2,6 +2,7 @@ import {
   FILAMENT_MATERIALS,
   type ConfigStatus,
   type FilamentMaterial,
+  type VisionCredentialProvider,
   type VisionAnalysisResult,
 } from '../shared/types';
 import { findNearestFilamentColor, normalizeHexColor } from '../shared/colors';
@@ -144,7 +145,7 @@ export function extractJsonObject(rawText: string): Record<string, unknown> | nu
 
 export function parseVisionJsonResponse(
   rawText: string,
-  provider: 'openai' | 'anthropic',
+  provider: VisionCredentialProvider,
   fallbackColorHex?: string
 ): VisionAnalysisResult {
   const parsed = extractJsonObject(rawText);
@@ -216,6 +217,7 @@ export function buildFallbackVisionResult(
   return {
     mode: 'fallback',
     provider: 'local_color',
+    visionSource: 'fallback',
     notice,
     confidence: 'low',
     detected: {
@@ -230,22 +232,60 @@ export function buildFallbackVisionResult(
   };
 }
 
-export function getVisionConfigStatus(env: VisionEnv = {}): ConfigStatus {
+export interface VisionCredential {
+  provider: VisionCredentialProvider;
+  apiKey: string;
+  model: string | null;
+  source: 'user' | 'server';
+}
+
+export const DEFAULT_OPENAI_VISION_MODEL = 'gpt-4o-mini';
+export const DEFAULT_ANTHROPIC_VISION_MODEL = 'claude-haiku-4-5';
+export const DEFAULT_OPENROUTER_VISION_MODEL = 'openai/gpt-4o-mini';
+export const DEFAULT_XAI_VISION_MODEL = 'grok-4.7';
+const OPENAI_BASE_URL = 'https://api.openai.com/v1';
+const OPENROUTER_BASE_URL = 'https://openrouter.ai/api/v1';
+const XAI_BASE_URL = 'https://api.x.ai/v1';
+
+class VisionUpstreamError extends Error {}
+
+function serverVisionProvider(env: VisionEnv): 'openai' | 'anthropic' | null {
   const pref = (env.VISION_PROVIDER || 'auto').toLowerCase();
   const hasOpenAi = Boolean(env.OPENAI_API_KEY?.trim());
   const hasAnthropic = Boolean(env.ANTHROPIC_API_KEY?.trim());
 
-  if (pref === 'openai' && hasOpenAi) {
-    return { visionConfigured: true, visionProvider: 'openai' };
-  }
-  if (pref === 'anthropic' && hasAnthropic) {
-    return { visionConfigured: true, visionProvider: 'anthropic' };
-  }
+  if (pref === 'openai' && hasOpenAi) return 'openai';
+  if (pref === 'anthropic' && hasAnthropic) return 'anthropic';
   if (pref === 'auto') {
-    if (hasOpenAi) return { visionConfigured: true, visionProvider: 'openai' };
-    if (hasAnthropic) return { visionConfigured: true, visionProvider: 'anthropic' };
+    if (hasOpenAi) return 'openai';
+    if (hasAnthropic) return 'anthropic';
   }
-  return { visionConfigured: false, visionProvider: 'fallback' };
+  return null;
+}
+
+export function serverVisionCredential(env: VisionEnv): VisionCredential | null {
+  const provider = serverVisionProvider(env);
+  if (provider === 'openai') {
+    return { provider, apiKey: env.OPENAI_API_KEY ?? '', model: env.VISION_MODEL || null, source: 'server' };
+  }
+  if (provider === 'anthropic') {
+    return { provider, apiKey: env.ANTHROPIC_API_KEY ?? '', model: env.ANTHROPIC_VISION_MODEL || null, source: 'server' };
+  }
+  return null;
+}
+
+export function getVisionConfigStatus(
+  env: VisionEnv = {},
+  userProvider: VisionCredentialProvider | null = null
+): ConfigStatus {
+  if (userProvider) {
+    return { visionConfigured: true, visionProvider: userProvider, visionSource: 'user' };
+  }
+  const provider = serverVisionProvider(env);
+  if (provider) {
+    return { visionConfigured: true, visionProvider: provider, visionSource: 'server' };
+  }
+  return { visionConfigured: false, visionProvider: 'fallback', visionSource: 'fallback' };
 }
 
 const VISION_SYSTEM_PROMPT = `You identify 3D printing filament spools from photos.
@@ -259,19 +299,29 @@ Return ONLY a JSON object with these keys:
 - "confidence": "high" | "medium" | "low"
 - "notes": string (short note on finish like matte/silk/CF or visible print temp, or "")`;
 
-async function callOpenAiVision(
+async function callOpenAiCompatibleVision(
   input: VisionAnalyzeInput,
+  credential: VisionCredential,
   env: VisionEnv,
   fetchFn: typeof fetch
 ): Promise<VisionAnalysisResult> {
-  const baseUrl = (env.OPENAI_BASE_URL || 'https://api.openai.com/v1').replace(/\/$/, '');
-  const model = env.VISION_MODEL || 'gpt-4o-mini';
+  const openRouter = credential.provider === 'openrouter';
+  const baseUrl = openRouter
+    ? OPENROUTER_BASE_URL
+    : credential.source === 'server'
+      ? (env.OPENAI_BASE_URL || OPENAI_BASE_URL).replace(/\/$/, '')
+      : OPENAI_BASE_URL;
+  const model = credential.model || (openRouter ? DEFAULT_OPENROUTER_VISION_MODEL : DEFAULT_OPENAI_VISION_MODEL);
+  const label = openRouter ? 'OpenRouter' : 'OpenAI';
 
   const response = await fetchFn(`${baseUrl}/chat/completions`, {
     method: 'POST',
+    redirect: credential.source === 'server' ? 'follow' : 'manual',
+    signal: AbortSignal.timeout(30_000),
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${credential.apiKey}`,
+      ...(openRouter ? { 'X-Title': 'Layerhouse' } : {}),
     },
     body: JSON.stringify({
       model,
@@ -300,7 +350,7 @@ async function callOpenAiVision(
   });
 
   if (!response.ok) {
-    throw new Error(`OpenAI vision API responded with status ${response.status}`);
+    throw new VisionUpstreamError(`${label} vision API responded with status ${response.status}`);
   }
 
   const data = (await response.json()) as {
@@ -308,18 +358,18 @@ async function callOpenAiVision(
   };
   const content = data.choices?.[0]?.message?.content;
   if (!content) {
-    throw new Error('OpenAI vision API returned empty response');
+    throw new Error(`${label} vision API returned empty response`);
   }
 
-  return parseVisionJsonResponse(content, 'openai', input.fallbackColorHex);
+  return parseVisionJsonResponse(content, credential.provider, input.fallbackColorHex);
 }
 
 async function callAnthropicVision(
   input: VisionAnalyzeInput,
-  env: VisionEnv,
+  credential: VisionCredential,
   fetchFn: typeof fetch
 ): Promise<VisionAnalysisResult> {
-  const model = env.ANTHROPIC_VISION_MODEL || 'claude-3-5-sonnet-latest';
+  const model = credential.model || DEFAULT_ANTHROPIC_VISION_MODEL;
   const supportedMediaType =
     input.mimeType === 'image/png' ||
     input.mimeType === 'image/webp' ||
@@ -329,9 +379,11 @@ async function callAnthropicVision(
 
   const response = await fetchFn('https://api.anthropic.com/v1/messages', {
     method: 'POST',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(30_000),
     headers: {
       'Content-Type': 'application/json',
-      'x-api-key': env.ANTHROPIC_API_KEY || '',
+      'x-api-key': credential.apiKey,
       'anthropic-version': '2023-06-01',
     },
     body: JSON.stringify({
@@ -361,7 +413,7 @@ async function callAnthropicVision(
   });
 
   if (!response.ok) {
-    throw new Error(`Anthropic vision API responded with status ${response.status}`);
+    throw new VisionUpstreamError(`Anthropic vision API responded with status ${response.status}`);
   }
 
   const data = (await response.json()) as {
@@ -375,37 +427,96 @@ async function callAnthropicVision(
   return parseVisionJsonResponse(textBlock, 'anthropic', input.fallbackColorHex);
 }
 
+async function callXaiVision(
+  input: VisionAnalyzeInput,
+  credential: VisionCredential,
+  fetchFn: typeof fetch
+): Promise<VisionAnalysisResult> {
+  const response = await fetchFn(`${XAI_BASE_URL}/responses`, {
+    method: 'POST',
+    redirect: 'manual',
+    signal: AbortSignal.timeout(30_000),
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${credential.apiKey}`,
+    },
+    body: JSON.stringify({
+      model: credential.model || DEFAULT_XAI_VISION_MODEL,
+      instructions: VISION_SYSTEM_PROMPT,
+      store: false,
+      reasoning: { effort: 'low' },
+      max_output_tokens: 350,
+      input: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'input_image',
+              image_url: `data:${input.mimeType};base64,${input.imageBase64}`,
+              detail: 'high',
+            },
+            {
+              type: 'input_text',
+              text: 'Analyze this 3D printer filament spool photo and return only the JSON object.',
+            },
+          ],
+        },
+      ],
+    }),
+  });
+
+  if (!response.ok) {
+    throw new VisionUpstreamError(`xAI vision API responded with status ${response.status}`);
+  }
+
+  const data = (await response.json()) as {
+    output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string }> }>;
+  };
+  const text = data.output
+    ?.flatMap((item) => (item.type === 'message' ? item.content ?? [] : []))
+    .find((part) => part.type === 'output_text')?.text;
+  if (!text) {
+    throw new Error('xAI vision API returned empty response');
+  }
+
+  return parseVisionJsonResponse(text, 'xai', input.fallbackColorHex);
+}
+
 export async function analyzeFilamentPhoto(
   input: VisionAnalyzeInput,
   env: VisionEnv = {},
-  fetchFn: typeof fetch = fetch
+  fetchFn: typeof fetch = fetch,
+  userCredential: VisionCredential | null = null
 ): Promise<VisionAnalysisResult> {
-  const status = getVisionConfigStatus(env);
+  const credential = userCredential ?? serverVisionCredential(env);
 
-  if (!status.visionConfigured) {
-    return buildFallbackVisionResult(
-      input,
-      'AI vision API key is not configured on the server — dominant swatch color was extracted locally. Review and fill in the remaining details below.'
-    );
+  if (!credential) {
+    return {
+      ...buildFallbackVisionResult(
+        input,
+        'AI vision API key is not configured on the server. The dominant swatch color was extracted locally. Review and fill in the remaining details below.'
+      ),
+      visionSource: 'fallback',
+    };
   }
 
   try {
-    if (status.visionProvider === 'openai') {
-      return await callOpenAiVision(input, env, fetchFn);
-    }
-    if (status.visionProvider === 'anthropic') {
-      return await callAnthropicVision(input, env, fetchFn);
-    }
+    const result =
+      credential.provider === 'anthropic'
+        ? await callAnthropicVision(input, credential, fetchFn)
+        : credential.provider === 'xai'
+          ? await callXaiVision(input, credential, fetchFn)
+          : await callOpenAiCompatibleVision(input, credential, env, fetchFn);
+    return { ...result, visionSource: credential.source };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Vision request failed';
-    return buildFallbackVisionResult(
-      input,
-      `AI vision unavailable (${message}) — switched to local color extraction. Review and edit details below.`
-    );
+    const message = err instanceof VisionUpstreamError ? err.message : 'Vision request failed';
+    const whose = credential.source === 'user' ? 'Your own AI key failed' : 'AI vision unavailable';
+    return {
+      ...buildFallbackVisionResult(
+        input,
+        `${whose} (${message}). Switched to local color extraction. Review and edit details below.`
+      ),
+      visionSource: 'fallback',
+    };
   }
-
-  return buildFallbackVisionResult(
-    input,
-    'Switched to local color extraction. Review and edit details below.'
-  );
 }

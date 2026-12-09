@@ -4,6 +4,8 @@ import {
   flattenLocationTree,
   locationNeedsConfirm,
   LOCATION_VALIDITY_DAYS,
+  placementUnchanged,
+  spoolsToPutAway,
   type StorageLocation,
 } from '../shared/locations';
 import { lookupGtin, normalizeGtin, type GtinIndex } from '../shared/barcode';
@@ -91,5 +93,38 @@ describe('list import', () => {
     expect(drafts[0]?.input?.location).toBe('Workshop / Shelf 1');
     expect(drafts[1]?.error).toMatch(/Material/);
     expect(drafts[2]?.input?.location).toBe('Bin 3');
+  });
+});
+
+describe('spoolsToPutAway', () => {
+  const twin = { brand: 'Hatchbox', colorName: 'Cold White' };
+  const mounted = [{ id: 'a', ...twin }, { id: 'b', ...twin }, { id: 'c', brand: 'eSUN', colorName: 'Cobalt Blue' }];
+
+  it('keeps a twin of the deleted spool in the put-away list', () => {
+    expect(spoolsToPutAway(mounted, 'a').map((spool) => spool.id)).toEqual(['b', 'c']);
+  });
+
+  it('puts every spool away when none is deleted', () => {
+    expect(spoolsToPutAway(mounted, null).map((spool) => spool.id)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('placementUnchanged', () => {
+  it('leaves placement out of a notes-only save on a printer, even after another tab swapped that printer', () => {
+    const openedOnVoron = { printerId: 'voron', locationId: null };
+    expect(placementUnchanged(openedOnVoron, { printerId: 'voron', locationId: null })).toBe(true);
+  });
+
+  it('sends placement when the printer or storage location changes', () => {
+    expect(placementUnchanged({ printerId: 'voron', locationId: null }, { printerId: 'prusa', locationId: null })).toBe(false);
+    expect(placementUnchanged({ printerId: 'voron', locationId: null }, { printerId: null, locationId: 'shelf' })).toBe(false);
+    expect(placementUnchanged({ printerId: null, locationId: 'shelf' }, { printerId: 'voron', locationId: null })).toBe(false);
+    expect(placementUnchanged({ printerId: null, locationId: 'shelf' }, { printerId: null, locationId: 'bin' })).toBe(false);
+  });
+
+  it('treats the same storage location as unchanged and a new spool or a typed location as changed', () => {
+    expect(placementUnchanged({ printerId: null, locationId: 'shelf' }, { printerId: null, locationId: 'shelf' })).toBe(true);
+    expect(placementUnchanged(null, { printerId: 'voron', locationId: null })).toBe(false);
+    expect(placementUnchanged({ printerId: null, locationId: null }, { printerId: null, locationId: null })).toBe(false);
   });
 });

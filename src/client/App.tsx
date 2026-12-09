@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, X } from 'lucide-react';
 import type { BarcodeMatch } from '../shared/barcode';
-import { locationNeedsConfirm, type StorageLocation } from '../shared/locations';
-import type { ConfigStatus, Filament, PrinterWithDetails } from '../shared/types';
+import { locationNeedsConfirm, locationPathFor, PUT_AWAY_LOCATION_ID, PUT_AWAY_LOCATION_NAME, type StorageLocation } from '../shared/locations';
+import type { AccountStatus, ConfigStatus, Filament, PrinterWithDetails } from '../shared/types';
 import { api } from './lib/api';
 import { navigate, parseRoute, routeHref, useRouteHash } from './lib/route';
 import {
@@ -26,6 +26,9 @@ import { WorkshopNavigation } from './components/WorkshopNavigation';
 import { toast } from 'sonner';
 import { Toaster } from './components/ui/sonner';
 import { useConfirm } from './components/ui/useConfirm';
+import { VisionSettingsSheet, visionSettingsEnabled } from "./components/VisionSettingsSheet";
+import { AccountSheet, accountInitial } from './components/AccountSheet';
+import { consumeVisionRedirectOutcome, getVisionSettingsCallback } from "./lib/vision-redirect";
 
 export function App() {
   const { confirm, dialog: confirmDialog } = useConfirm();
@@ -40,8 +43,39 @@ export function App() {
   const [configStatus, setConfigStatus] = useState<ConfigStatus>({
     visionConfigured: false,
     visionProvider: 'fallback',
+    visionSource: 'fallback',
   });
+  const [visionCallback, setVisionCallback] = useState(() => visionSettingsEnabled
+    ? getVisionSettingsCallback(new URL(window.location.href))
+    : { open: false, outcome: null });
+  const visionOutcome = visionCallback.outcome;
+  const [visionOpen, setVisionOpen] = useState(visionCallback.open);
   const [loading, setLoading] = useState(true);
+  const [account, setAccount] = useState<AccountStatus | null>(null);
+  const [accountError, setAccountError] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+
+  useEffect(() => {
+    if (!visionSettingsEnabled) return;
+    let stale = false;
+    setAccountError(false);
+    api.getAccount().then((status) => {
+      if (!stale) setAccount(status);
+    }).catch(() => {
+      if (stale) return;
+      setAccount(null);
+      setAccountError(true);
+    });
+    return () => { stale = true; };
+  }, [accountOpen]);
+
+  useEffect(() => {
+    if (!visionSettingsEnabled) return;
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has('vision')) return;
+    consumeVisionRedirectOutcome(url);
+    window.history.replaceState(window.history.state, '', url);
+  }, []);
   const [seedingSample, setSeedingSample] = useState(false);
 
   // Camera modal state
@@ -139,36 +173,93 @@ export function App() {
     setFilamentFormOpen(true);
   };
 
-  const weightQueue = useRef(new Map<string, { latest: number; settled: number; weight: number; chain: Promise<unknown> }>());
+  const weightQueue = useRef(new Map<string, { latest: number; settled: number; weight: number; chain: Promise<unknown>; undoTo: number | null; burst: number; toastKey: number; toastOpen: boolean }>());
+  const filamentsRef = useRef(filaments);
+  useEffect(() => {
+    filamentsRef.current = filaments;
+  }, [filaments]);
 
-  const handleQuickAdjustWeight = (filament: Filament, deltaG: number) => {
-    const entry = weightQueue.current.get(filament.id) ?? { latest: 0, settled: 0, weight: filament.remainingWeightG, chain: Promise.resolve() };
-    const previous = entry.settled === entry.latest ? filament.remainingWeightG : entry.weight;
-    const nextWeight = Math.max(0, previous + deltaG);
+  const weightToastId = (filamentId: string, toastKey: number) => `weight-${filamentId}-${toastKey}`;
+
+  const endWeightUndo = (filamentId: string) => {
+    const entry = weightQueue.current.get(filamentId);
+    if (!entry) return;
+    entry.undoTo = null;
+    entry.toastOpen = false;
+    toast.dismiss(weightToastId(filamentId, entry.toastKey));
+  };
+
+  const queueWeight = (filamentId: string, nextFor: (previous: number) => number, onSaved: (saved: Filament) => void) => {
+    const known = filamentsRef.current.find((item) => item.id === filamentId)?.remainingWeightG ?? 0;
+    const entry = weightQueue.current.get(filamentId) ?? { latest: 0, settled: 0, weight: known, chain: Promise.resolve(), undoTo: null, burst: 0, toastKey: 0, toastOpen: false };
+    const previous = entry.settled === entry.latest ? known : entry.weight;
+    const nextWeight = nextFor(previous);
     const ticket = entry.latest + 1;
     const apply = (remainingWeightG: number) =>
-      setFilaments((current) => current.map((item) => item.id === filament.id ? { ...item, remainingWeightG } : item));
+      setFilaments((current) => current.map((item) => item.id === filamentId ? { ...item, remainingWeightG } : item));
     apply(nextWeight);
     const chain = entry.chain.then(async () => {
       try {
-        const saved = await api.updateFilament(filament.id, { remainingWeightG: nextWeight });
-        if (weightQueue.current.get(filament.id)?.latest === ticket) {
+        const saved = await api.updateFilament(filamentId, { remainingWeightG: nextWeight });
+        if (weightQueue.current.get(filamentId)?.latest === ticket) {
           setFilaments((current) => current.map((item) => item.id === saved.id ? saved : item));
-          showToast(`${saved.brand} ${saved.colorName}: ${saved.remainingWeightG} g left`);
+          onSaved(saved);
         }
       } catch (err) {
-        const current = weightQueue.current.get(filament.id);
+        const current = weightQueue.current.get(filamentId);
         if (current?.latest === ticket) {
-          weightQueue.current.set(filament.id, { ...current, weight: previous });
+          weightQueue.current.set(filamentId, { ...current, weight: previous });
           apply(previous);
+          endWeightUndo(filamentId);
         }
         showError(err instanceof Error ? `Weight not saved: ${err.message}` : 'Weight not saved. Try again.');
       } finally {
-        const current = weightQueue.current.get(filament.id);
+        const current = weightQueue.current.get(filamentId);
         if (current) current.settled = Math.max(current.settled, ticket);
       }
     });
-    weightQueue.current.set(filament.id, { latest: ticket, settled: entry.settled, weight: nextWeight, chain });
+    weightQueue.current.set(filamentId, { ...entry, latest: ticket, weight: nextWeight, chain });
+    return previous;
+  };
+
+  const undoWeight = (filamentId: string, burst: number) => {
+    const entry = weightQueue.current.get(filamentId);
+    if (!entry || entry.burst !== burst || entry.undoTo === null) return;
+    if (!filamentsRef.current.some((item) => item.id === filamentId)) return;
+    const target = entry.undoTo;
+    entry.undoTo = null;
+    entry.toastOpen = false;
+    queueWeight(filamentId, () => target, (saved) =>
+      showToast(`${saved.brand} ${saved.colorName}: back to ${saved.remainingWeightG} g`));
+  };
+
+  const showWeightToast = (saved: Filament) => {
+    const entry = weightQueue.current.get(saved.id);
+    if (!entry) return;
+    if (!entry.toastOpen) entry.toastKey += 1;
+    entry.toastOpen = true;
+    const { burst, toastKey } = entry;
+    const endBurst = () => {
+      const current = weightQueue.current.get(saved.id);
+      if (current?.toastKey !== toastKey) return;
+      current.toastOpen = false;
+      if (current.burst === burst && current.settled === current.latest) current.undoTo = null;
+    };
+    toast.success(`${saved.brand} ${saved.colorName}: ${saved.remainingWeightG} g left`, {
+      id: weightToastId(saved.id, toastKey),
+      action: { label: 'Undo', onClick: () => undoWeight(saved.id, burst) },
+      onDismiss: endBurst,
+      onAutoClose: endBurst,
+    });
+  };
+
+  const handleQuickAdjustWeight = (filament: Filament, deltaG: number) => {
+    const previous = queueWeight(filament.id, (weight) => Math.max(0, weight + deltaG), showWeightToast);
+    const entry = weightQueue.current.get(filament.id);
+    if (entry && entry.undoTo === null) {
+      entry.undoTo = previous;
+      entry.burst += 1;
+    }
   };
 
   const handleConfirmLocation = async (filament: Filament) => {
@@ -181,12 +272,32 @@ export function App() {
     }
   };
 
+  const handlePutAway = async (filament: Filament) => {
+    if (!locationPathFor(locations, filament.lastLocationId)) {
+      setCaptureDraft(null);
+      setEditingFilament(filament);
+      return;
+    }
+    try {
+      const saved = await api.updateFilament(filament.id, {
+        locationId: filament.lastLocationId,
+        expectedLocationId: PUT_AWAY_LOCATION_ID,
+      });
+      setFilaments((current) => current.map((item) => item.id === saved.id ? saved : item));
+      showToast(`Put ${saved.brand} ${saved.colorName} away in ${saved.location}`);
+    } catch (err) {
+      showError(err instanceof Error ? err.message : 'Could not put that spool away');
+      void loadAllData();
+    }
+  };
+
     const handleDeleteFilament = async (filament: Filament) => {
     if (!(await confirm('Delete this spool?', `${filament.brand} ${filament.colorName} (${filament.material}) and its photo will be removed.`))) {
       return;
     }
     try {
       await api.deleteFilament(filament.id);
+      endWeightUndo(filament.id);
       await loadAllData();
       showToast(`Deleted ${filament.brand} ${filament.colorName}`);
     } catch (err) {
@@ -220,7 +331,11 @@ export function App() {
       <WorkshopNavigation section={activeTab} spoolCount={filaments.reduce((sum, spool) => sum + spool.quantity, 0)} overdueCount={printers.reduce((sum, printer) => sum + printer.overdueCount, 0)} onNavigate={() => {
         window.scrollTo(0, 0);
       }} onManual={openManualSpool} onPhoto={() => setCameraMode('filament')}
-        onBarcode={() => setBarcodeOpen(true)} onImport={() => setImportOpen(true)} />
+        onBarcode={() => setBarcodeOpen(true)} onImport={() => setImportOpen(true)}
+        onVisionSettings={visionSettingsEnabled ? () => setVisionOpen(true) : undefined}
+        accountInitial={accountInitial(account)}
+        accountLabel={!account ? 'Account' : account.signedIn && account.email ? `Account, signed in as ${account.email}` : 'Account, not signed in'}
+        onAccount={visionSettingsEnabled ? () => setAccountOpen(true) : undefined} />
       <div>
         <main className="mx-auto max-w-[1320px] px-4 pt-5 pb-[120px] sm:px-6 lg:pt-8 lg:pr-8 lg:pb-16 lg:pl-28">
           <div className="mb-6 space-y-1.5 animate-land lg:mb-8">
@@ -237,10 +352,12 @@ export function App() {
               filaments={filaments}
               printers={printers}
               loading={loading}
+              locations={locations}
               staleLocationIds={
                 new Set(filaments.filter((f) => locationNeedsConfirm(f.locationConfirmedAt)).map((f) => f.id))
               }
               onConfirmLocation={(filament) => void handleConfirmLocation(filament)}
+              onPutAway={(filament) => void handlePutAway(filament)}
               onScanNew={() => setCameraMode('filament')}
               onAddManual={openManualSpool}
               onEdit={(filament) => {
@@ -305,18 +422,20 @@ export function App() {
           setFilamentFormOpen(false);
           setCameraMode('filament');
         }}
-        onSaved={(saved, isEdit) => {
+        onSaveFailed={() => void api.listPrinters().then(setPrinters, () => undefined)}
+        onSaved={(saved, isEdit, putAway, deleted) => {
           setFormLocationId('');
+          if (isEdit) endWeightUndo(saved.id);
           setFilamentFormOpen(false);
           setEditingFilament(null);
           setCaptureDraft(null);
           setBarcodeMatch(null);
           void loadAllData();
-          showToast(
-            isEdit
-              ? `Updated ${saved.brand} ${saved.colorName}`
-              : `Added ${saved.brand} ${saved.colorName} (${saved.material})`
-          );
+          const message = isEdit
+            ? `Updated ${saved.brand} ${saved.colorName}`
+            : `Added ${saved.brand} ${saved.colorName} (${saved.material})`;
+          const moved = putAway.length ? ` Moved ${putAway.join(', ')} to ${locationPathFor(locations, PUT_AWAY_LOCATION_ID) ?? PUT_AWAY_LOCATION_NAME}.` : '';
+          showToast(`${message}.${moved}${deleted ? ` Deleted ${deleted}.` : ''}`);
         }}
       />
 
@@ -393,6 +512,9 @@ export function App() {
         }}
       />
 
+      {visionSettingsEnabled && visionOpen && <VisionSettingsSheet redirectOutcome={visionOutcome}
+        onConfigChange={setConfigStatus} onClose={() => { setVisionOpen(false); setVisionCallback({ open: false, outcome: null }); }} />}
+      {visionSettingsEnabled && accountOpen && <AccountSheet account={account} loadError={accountError} onClose={() => setAccountOpen(false)} />}
       <Toaster />
       {confirmDialog}
     </div>

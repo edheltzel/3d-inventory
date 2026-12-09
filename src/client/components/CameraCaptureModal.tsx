@@ -11,6 +11,7 @@ import {
 import { IS_DEMO } from '../lib/demo-mode';
 import type { ConfigStatus, VisionAnalysisResult } from '../../shared/types';
 import { api } from '../lib/api';
+import { RequestError } from '../lib/request-error';
 import {
   processPhotoFile,
   processPhotoFromCanvas,
@@ -144,15 +145,16 @@ export function CameraCaptureModal({
       });
       stopCameraStream();
       onFilamentCaptured?.({ photo, analysis });
-    } catch {
+    } catch (err) {
       stopCameraStream();
       onFilamentCaptured?.({
         photo,
         analysis: {
           mode: 'fallback',
           provider: 'local_color',
-          notice:
-            'Could not reach vision endpoint — extracted dominant color locally. Review details below.',
+          notice: err instanceof RequestError
+            ? `${err.message} The spool color was read locally. Review details below.`
+            : 'Could not reach vision endpoint — extracted dominant color locally. Review details below.',
           confidence: 'low',
           detected: {
             brand: '',
@@ -387,13 +389,12 @@ export function CameraCaptureModal({
                         <strong>AI Vision Ready:</strong> Brand, color swatch, material, and
                         label weight will be pre-filled automatically.
                       </span>
+                    ) : configStatus.savedVisionKeyUnreadable ? (
+                      <span><strong>Color only:</strong> Your saved key could not be unlocked. Open AI vision settings to see your options.</span>
                     ) : (
                       <span>
-                        <strong>No Vision API Key Configured:</strong> Dominant swatch color is
-                        extracted locally in your browser so you can finish entry in seconds.
-                        Set <code className="rounded bg-zinc-200/80 px-1 py-0.5">OPENAI_API_KEY</code>{' '}
-                        or <code className="rounded bg-zinc-200/80 px-1 py-0.5">ANTHROPIC_API_KEY</code>{' '}
-                        on the server to enable AI label reading.
+                        <strong>Color only:</strong> Your browser picks the swatch color so you can
+                        finish entry in seconds. Open AI vision settings to turn on label reading.
                       </span>
                     )}
                   </div>

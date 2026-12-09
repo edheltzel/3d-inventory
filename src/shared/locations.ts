@@ -2,6 +2,8 @@ export const MAX_LOCATION_LEVELS = 6;
 export const LOCATION_SEPARATOR = ' / ';
 export const LOCATION_VALIDITY_DAYS = 30;
 export const DEFAULT_FILAMENT_LOCATION = 'Workshop / Shelf 1 / Bin 1';
+export const PUT_AWAY_LOCATION_ID = 'to-put-away';
+export const PUT_AWAY_LOCATION_NAME = 'To put away';
 
 export interface StorageLocation {
   id: string;
@@ -114,6 +116,33 @@ export function locationPathFor(
     current = node.parentId;
   }
   return names.length ? formatLocationPath(names) : null;
+}
+
+export function isAwaitingPutAway(spool: { locationId: string | null }): boolean {
+  return spool.locationId === PUT_AWAY_LOCATION_ID;
+}
+
+export function placementUnchanged(
+  original: { printerId: string | null; locationId: string | null } | null,
+  next: { printerId: string | null; locationId: string | null }
+): boolean {
+  if (!original) return false;
+  if (next.printerId) return next.printerId === original.printerId;
+  return Boolean(next.locationId) && !original.printerId && next.locationId === original.locationId;
+}
+
+export function spoolsToPutAway<T extends { id: string }>(mounted: T[], retireId: string | null): T[] {
+  return mounted.filter((spool) => spool.id !== retireId);
+}
+
+export function nextLastLocationId(
+  previousLocationId: string | null,
+  nextLocationId: string | null,
+  lastLocationId: string | null
+): string | null {
+  return previousLocationId && previousLocationId !== nextLocationId && previousLocationId !== PUT_AWAY_LOCATION_ID
+    ? previousLocationId
+    : lastLocationId;
 }
 
 export function daysSinceIso(isoTimestamp: string, now: Date = new Date()): number {
