@@ -79,3 +79,5 @@ docker-compose.override.yml
 *.dmg
 *.exe
 *.AppImage
+# roborev snapshots
+/.roborev/
