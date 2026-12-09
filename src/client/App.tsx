@@ -173,36 +173,93 @@ export function App() {
     setFilamentFormOpen(true);
   };
 
-  const weightQueue = useRef(new Map<string, { latest: number; settled: number; weight: number; chain: Promise<unknown> }>());
+  const weightQueue = useRef(new Map<string, { latest: number; settled: number; weight: number; chain: Promise<unknown>; undoTo: number | null; burst: number; toastKey: number; toastOpen: boolean }>());
+  const filamentsRef = useRef(filaments);
+  useEffect(() => {
+    filamentsRef.current = filaments;
+  }, [filaments]);
 
-  const handleQuickAdjustWeight = (filament: Filament, deltaG: number) => {
-    const entry = weightQueue.current.get(filament.id) ?? { latest: 0, settled: 0, weight: filament.remainingWeightG, chain: Promise.resolve() };
-    const previous = entry.settled === entry.latest ? filament.remainingWeightG : entry.weight;
-    const nextWeight = Math.max(0, previous + deltaG);
+  const weightToastId = (filamentId: string, toastKey: number) => `weight-${filamentId}-${toastKey}`;
+
+  const endWeightUndo = (filamentId: string) => {
+    const entry = weightQueue.current.get(filamentId);
+    if (!entry) return;
+    entry.undoTo = null;
+    entry.toastOpen = false;
+    toast.dismiss(weightToastId(filamentId, entry.toastKey));
+  };
+
+  const queueWeight = (filamentId: string, nextFor: (previous: number) => number, onSaved: (saved: Filament) => void) => {
+    const known = filamentsRef.current.find((item) => item.id === filamentId)?.remainingWeightG ?? 0;
+    const entry = weightQueue.current.get(filamentId) ?? { latest: 0, settled: 0, weight: known, chain: Promise.resolve(), undoTo: null, burst: 0, toastKey: 0, toastOpen: false };
+    const previous = entry.settled === entry.latest ? known : entry.weight;
+    const nextWeight = nextFor(previous);
     const ticket = entry.latest + 1;
     const apply = (remainingWeightG: number) =>
-      setFilaments((current) => current.map((item) => item.id === filament.id ? { ...item, remainingWeightG } : item));
+      setFilaments((current) => current.map((item) => item.id === filamentId ? { ...item, remainingWeightG } : item));
     apply(nextWeight);
     const chain = entry.chain.then(async () => {
       try {
-        const saved = await api.updateFilament(filament.id, { remainingWeightG: nextWeight });
-        if (weightQueue.current.get(filament.id)?.latest === ticket) {
+        const saved = await api.updateFilament(filamentId, { remainingWeightG: nextWeight });
+        if (weightQueue.current.get(filamentId)?.latest === ticket) {
           setFilaments((current) => current.map((item) => item.id === saved.id ? saved : item));
-          showToast(`${saved.brand} ${saved.colorName}: ${saved.remainingWeightG} g left`);
+          onSaved(saved);
         }
       } catch (err) {
-        const current = weightQueue.current.get(filament.id);
+        const current = weightQueue.current.get(filamentId);
         if (current?.latest === ticket) {
-          weightQueue.current.set(filament.id, { ...current, weight: previous });
+          weightQueue.current.set(filamentId, { ...current, weight: previous });
           apply(previous);
+          endWeightUndo(filamentId);
         }
         showError(err instanceof Error ? `Weight not saved: ${err.message}` : 'Weight not saved. Try again.');
       } finally {
-        const current = weightQueue.current.get(filament.id);
+        const current = weightQueue.current.get(filamentId);
         if (current) current.settled = Math.max(current.settled, ticket);
       }
     });
-    weightQueue.current.set(filament.id, { latest: ticket, settled: entry.settled, weight: nextWeight, chain });
+    weightQueue.current.set(filamentId, { ...entry, latest: ticket, weight: nextWeight, chain });
+    return previous;
+  };
+
+  const undoWeight = (filamentId: string, burst: number) => {
+    const entry = weightQueue.current.get(filamentId);
+    if (!entry || entry.burst !== burst || entry.undoTo === null) return;
+    if (!filamentsRef.current.some((item) => item.id === filamentId)) return;
+    const target = entry.undoTo;
+    entry.undoTo = null;
+    entry.toastOpen = false;
+    queueWeight(filamentId, () => target, (saved) =>
+      showToast(`${saved.brand} ${saved.colorName}: back to ${saved.remainingWeightG} g`));
+  };
+
+  const showWeightToast = (saved: Filament) => {
+    const entry = weightQueue.current.get(saved.id);
+    if (!entry) return;
+    if (!entry.toastOpen) entry.toastKey += 1;
+    entry.toastOpen = true;
+    const { burst, toastKey } = entry;
+    const endBurst = () => {
+      const current = weightQueue.current.get(saved.id);
+      if (current?.toastKey !== toastKey) return;
+      current.toastOpen = false;
+      if (current.burst === burst && current.settled === current.latest) current.undoTo = null;
+    };
+    toast.success(`${saved.brand} ${saved.colorName}: ${saved.remainingWeightG} g left`, {
+      id: weightToastId(saved.id, toastKey),
+      action: { label: 'Undo', onClick: () => undoWeight(saved.id, burst) },
+      onDismiss: endBurst,
+      onAutoClose: endBurst,
+    });
+  };
+
+  const handleQuickAdjustWeight = (filament: Filament, deltaG: number) => {
+    const previous = queueWeight(filament.id, (weight) => Math.max(0, weight + deltaG), showWeightToast);
+    const entry = weightQueue.current.get(filament.id);
+    if (entry && entry.undoTo === null) {
+      entry.undoTo = previous;
+      entry.burst += 1;
+    }
   };
 
   const handleConfirmLocation = async (filament: Filament) => {
@@ -240,6 +297,7 @@ export function App() {
     }
     try {
       await api.deleteFilament(filament.id);
+      endWeightUndo(filament.id);
       await loadAllData();
       showToast(`Deleted ${filament.brand} ${filament.colorName}`);
     } catch (err) {
@@ -367,6 +425,7 @@ export function App() {
         onSaveFailed={() => void api.listPrinters().then(setPrinters, () => undefined)}
         onSaved={(saved, isEdit, putAway, deleted) => {
           setFormLocationId('');
+          if (isEdit) endWeightUndo(saved.id);
           setFilamentFormOpen(false);
           setEditingFilament(null);
           setCaptureDraft(null);
