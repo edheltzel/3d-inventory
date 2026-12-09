@@ -1,0 +1,74 @@
+{
+ "name": "Layerhouse",
+ "title": "Printed house",
+ "idea": "A house drawn the way a printer draws it: four stacked layers, roof included.",
+ "grid": 48,
+ "mark": [
+  {
+   "shape": "polygon",
+   "points": [
+    [
+     4,
+     22
+    ],
+    [
+     24,
+     4
+    ],
+    [
+     44,
+     22
+    ],
+    [
+     44,
+     44
+    ],
+    [
+     4,
+     44
+    ]
+   ]
+  },
+  {
+   "op": "cut",
+   "shape": "rect",
+   "x": 0,
+   "y": 12.5,
+   "w": 48,
+   "h": 2
+  },
+  {
+   "op": "cut",
+   "shape": "rect",
+   "x": 0,
+   "y": 23,
+   "w": 48,
+   "h": 2
+  },
+  {
+   "op": "cut",
+   "shape": "rect",
+   "x": 0,
+   "y": 33.5,
+   "w": 48,
+   "h": 2
+  }
+ ],
+ "wordmark": {
+  "text": "layerhouse",
+  "font": "Urbanist",
+  "weight": 700,
+  "tracking": -20
+ },
+ "lockup": {
+  "mark_scale": 1.7,
+  "gap": 0.7
+ },
+ "palette": {
+  "ink": "#121212",
+  "paper": "#efefed",
+  "neutral": "#636360",
+  "tint": "#e4e4e0",
+  "accent": "#7fd8ad"
+ }
+}

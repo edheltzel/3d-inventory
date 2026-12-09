@@ -1,0 +1,55 @@
+{
+ "name": "Layerhouse",
+ "title": "L with a printed stair",
+ "idea": "The L of Layerhouse with three print layers stacked on its foot, stepping up like a roof line.",
+ "grid": 48,
+ "mark": [
+  {
+   "shape": "glyph",
+   "text": "L",
+   "font": "Bricolage Grotesque",
+   "weight": 800,
+   "x": 4,
+   "y": 44,
+   "cap": 40
+  },
+  {
+   "shape": "rect",
+   "x": 21,
+   "y": 35,
+   "w": 23,
+   "h": 9
+  },
+  {
+   "shape": "rect",
+   "x": 21,
+   "y": 24,
+   "w": 15,
+   "h": 9
+  },
+  {
+   "shape": "rect",
+   "x": 21,
+   "y": 13,
+   "w": 7,
+   "h": 9
+  }
+ ],
+ "wordmark": {
+  "text": "Layerhouse",
+  "font": "Bricolage Grotesque",
+  "weight": 700,
+  "tracking": -25
+ },
+ "lockup": {
+  "mark_scale": 1.6,
+  "gap": 0.6
+ },
+ "palette": {
+  "ink": "#121212",
+  "paper": "#efefed",
+  "neutral": "#636360",
+  "tint": "#e4e4e0",
+  "accent": "#d9a441"
+ }
+}

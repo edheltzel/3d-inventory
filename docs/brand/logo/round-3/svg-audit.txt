@@ -1,0 +1,75 @@
+
+=== a-level-symbol.svg  (255 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 6
+margins L30.0 R30.0 T30.0 B30.0 · bbox fill 0.586
+✔ no issues found
+production-readiness score: 100/100 (heuristic)
+
+=== a-level-wordmark.svg  (4239 bytes)
+viewBox 0 0 483 105 · aspect 4.6 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 201
+margins L7.0 R3.1 T2.0 B3.0 · bbox fill 0.933
+· INFO [complexity] 201 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== b-h-spot-lockup.svg  (5408 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 237
+margins L52.0 R29.9 T20.0 B20.0 · bbox fill 0.785
+· INFO [complexity] 237 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== b-h-spot-symbol.svg  (291 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 14
+margins L52.0 R52.0 T20.0 B20.0 · bbox fill 0.501
+✔ no issues found
+production-readiness score: 100/100 (heuristic)
+
+=== c-swatch-fan-lockup.svg  (5452 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 239
+margins L26.0 R29.9 T22.0 B27.0 · bbox fill 0.77
+· INFO [complexity] 239 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== c-swatch-fan-symbol.svg  (335 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 16
+margins L26.0 R13.8 T22.0 B27.0 · bbox fill 0.683
+· INFO [off-centre-x] Horizontal margins differ (left 26.0, right 13.8). Intentional optical centring? Otherwise centre it.
+production-readiness score: 99/100 (heuristic)
+
+=== d-drill-down-lockup.svg  (5746 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 262
+margins L16.0 R29.9 T16.0 B16.0 · bbox fill 0.841
+· INFO [complexity] 262 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== d-drill-down-symbol.svg  (629 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 39
+margins L16.0 R16.0 T16.0 B16.0 · bbox fill 0.766
+✔ no issues found
+production-readiness score: 100/100 (heuristic)
+
+=== e-proof-stamp-lockup.svg  (5449 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 243
+margins L22.0 R29.9 T37.0 B39.0 · bbox fill 0.672
+· INFO [complexity] 243 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== e-proof-stamp-symbol.svg  (332 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 20
+margins L22.0 R22.0 T41.0 B41.0 · bbox fill 0.563
+✔ no issues found
+production-readiness score: 100/100 (heuristic)

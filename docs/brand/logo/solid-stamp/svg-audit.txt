@@ -1,0 +1,80 @@
+
+=== horizontal.svg  (5397 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 236
+margins L22.0 R29.9 T37.0 B39.0 · bbox fill 0.672
+· INFO [complexity] 236 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== stacked.svg  (5464 bytes)
+viewBox 0 0 640 352 · aspect 1.818 (wide)
+colours 1: #121212 · gradients 0 · anchors 236
+margins L82.1 R79.5 T53.3 B35.0 · bbox fill 0.56
+· INFO [complexity] 236 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+production-readiness score: 99/100 (heuristic)
+
+=== symbol.svg  (280 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 13
+margins L22.0 R22.0 T41.0 B41.0 · bbox fill 0.563
+✔ no issues found
+production-readiness score: 100/100 (heuristic)
+
+=== wordmark.svg  (5250 bytes)
+viewBox 286 30 867 194 · aspect 4.469 (horizontal)
+colours 1: #121212 · gradients 0 · anchors 223
+margins L7.8 R7.9 T7.0 B7.0 · bbox fill 0.911
+· INFO [complexity] 223 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+production-readiness score: 99/100 (heuristic)
+
+=== layerhouse-horizontal-mono-121212.svg  (5376 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 236
+margins L22.0 R29.9 T37.0 B39.0 · bbox fill 0.672
+· INFO [complexity] 236 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== layerhouse-horizontal-mono-efefed.svg  (5376 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #efefed · gradients 0 · anchors 236
+margins L22.0 R29.9 T37.0 B39.0 · bbox fill 0.672
+· INFO [complexity] 236 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== layerhouse-stacked-mono-121212.svg  (5454 bytes)
+viewBox 0 0 640 352 · aspect 1.818 (wide)
+colours 1: #121212 · gradients 0 · anchors 236
+margins L82.1 R79.5 T53.3 B35.0 · bbox fill 0.56
+· INFO [complexity] 236 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+production-readiness score: 99/100 (heuristic)
+
+=== layerhouse-stacked-mono-efefed.svg  (5454 bytes)
+viewBox 0 0 640 352 · aspect 1.818 (wide)
+colours 1: #efefed · gradients 0 · anchors 236
+margins L82.1 R79.5 T53.3 B35.0 · bbox fill 0.56
+· INFO [complexity] 236 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+production-readiness score: 99/100 (heuristic)
+
+=== layerhouse-wordmark-mono-121212.svg  (5239 bytes)
+viewBox 286 30 867 194 · aspect 4.469 (horizontal)
+colours 1: #121212 · gradients 0 · anchors 223
+margins L7.8 R7.9 T7.0 B7.0 · bbox fill 0.911
+· INFO [complexity] 223 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+production-readiness score: 99/100 (heuristic)
+
+=== layerhouse-wordmark-mono-efefed.svg  (5239 bytes)
+viewBox 286 30 867 194 · aspect 4.469 (horizontal)
+colours 1: #efefed · gradients 0 · anchors 223
+margins L7.8 R7.9 T7.0 B7.0 · bbox fill 0.911
+· INFO [complexity] 223 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+production-readiness score: 99/100 (heuristic)
+
+=== favicon.svg  (329 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 13
+margins L5.1 R5.1 T27.2 B27.2 · bbox fill 0.756
+✔ no issues found
+production-readiness score: 100/100 (heuristic)

@@ -1,0 +1,67 @@
+{
+ "name": "Layerhouse",
+ "title": "Spool under a roof",
+ "idea": "A filament spool kept under its own roof: the app keeps track of where every spool lives.",
+ "grid": 48,
+ "mark": [
+  {
+   "shape": "polygon",
+   "points": [
+    [
+     2,
+     20
+    ],
+    [
+     24,
+     2
+    ],
+    [
+     46,
+     20
+    ],
+    [
+     46,
+     27
+    ],
+    [
+     24,
+     9
+    ],
+    [
+     2,
+     27
+    ]
+   ]
+  },
+  {
+   "shape": "ring",
+   "cx": 24,
+   "cy": 33,
+   "r": 12,
+   "width": 6
+  },
+  {
+   "shape": "circle",
+   "cx": 24,
+   "cy": 33,
+   "r": 3
+  }
+ ],
+ "wordmark": {
+  "text": "Layerhouse",
+  "font": "Space Grotesk",
+  "weight": 600,
+  "tracking": -10
+ },
+ "lockup": {
+  "mark_scale": 1.8,
+  "gap": 0.7
+ },
+ "palette": {
+  "ink": "#121212",
+  "paper": "#efefed",
+  "neutral": "#636360",
+  "tint": "#e4e4e0",
+  "accent": "#22735c"
+ }
+}

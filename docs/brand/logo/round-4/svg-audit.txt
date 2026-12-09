@@ -1,0 +1,75 @@
+
+=== e01-solid-lockup.svg  (5397 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 236
+margins L22.0 R29.9 T37.0 B39.0 · bbox fill 0.672
+· INFO [complexity] 236 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== e01-solid-symbol.svg  (280 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 13
+margins L22.0 R22.0 T41.0 B41.0 · bbox fill 0.563
+✔ no issues found
+production-readiness score: 100/100 (heuristic)
+
+=== e02-keyline-lockup.svg  (5441 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 245
+margins L22.0 R29.9 T37.0 B39.0 · bbox fill 0.672
+· INFO [complexity] 245 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== e02-keyline-symbol.svg  (324 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 22
+margins L22.0 R22.0 T41.0 B41.0 · bbox fill 0.563
+✔ no issues found
+production-readiness score: 100/100 (heuristic)
+
+=== e03-datum-lockup.svg  (5444 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 239
+margins L22.0 R29.9 T37.0 B39.0 · bbox fill 0.672
+· INFO [complexity] 239 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== e03-datum-symbol.svg  (327 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 16
+margins L22.0 R22.0 T41.0 B41.0 · bbox fill 0.563
+✔ no issues found
+production-readiness score: 100/100 (heuristic)
+
+=== e04-catalog-lockup.svg  (5443 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 246
+margins L22.0 R29.9 T37.0 B39.0 · bbox fill 0.672
+· INFO [complexity] 246 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== e04-catalog-symbol.svg  (326 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 23
+margins L22.0 R22.0 T41.0 B41.0 · bbox fill 0.563
+✔ no issues found
+production-readiness score: 100/100 (heuristic)
+
+=== e05-register-lockup.svg  (5437 bytes)
+viewBox 0 0 1175 256 · aspect 4.59 (extra-wide)
+colours 1: #121212 · gradients 0 · anchors 245
+margins L22.0 R29.9 T37.0 B39.0 · bbox fill 0.672
+· INFO [complexity] 245 anchor points (library median 75.0, p75 155.0). Check every point earns its place.
+· INFO [extra-wide] Extra-wide lockup (>4.5:1) shrinks badly; provide a stacked lockup and a standalone symbol.
+production-readiness score: 98/100 (heuristic)
+
+=== e05-register-symbol.svg  (320 bytes)
+viewBox 0 0 256 256 · aspect 1.0 (square)
+colours 1: #121212 · gradients 0 · anchors 22
+margins L22.0 R22.0 T41.0 B41.0 · bbox fill 0.563
+✔ no issues found
+production-readiness score: 100/100 (heuristic)

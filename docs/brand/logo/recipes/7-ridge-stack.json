@@ -1,0 +1,91 @@
+{
+ "name": "Layerhouse",
+ "title": "Roof in layers",
+ "idea": "A roof drawn as two printed layers resting on a flat floor slab: a house built bottom-up.",
+ "grid": 48,
+ "mark": [
+  {
+   "shape": "polygon",
+   "points": [
+    [
+     4,
+     20
+    ],
+    [
+     24,
+     5
+    ],
+    [
+     44,
+     20
+    ],
+    [
+     44,
+     27
+    ],
+    [
+     24,
+     12
+    ],
+    [
+     4,
+     27
+    ]
+   ]
+  },
+  {
+   "shape": "polygon",
+   "points": [
+    [
+     4,
+     32
+    ],
+    [
+     24,
+     17
+    ],
+    [
+     44,
+     32
+    ],
+    [
+     44,
+     37
+    ],
+    [
+     24,
+     24
+    ],
+    [
+     4,
+     37
+    ]
+   ]
+  },
+  {
+   "shape": "rect",
+   "x": 4,
+   "y": 38,
+   "w": 40,
+   "h": 6,
+   "r": 1
+  }
+ ],
+ "wordmark": {
+  "text": "Layerhouse",
+  "font": "Manrope",
+  "weight": 700,
+  "tracking": -20
+ },
+ "lockup": {
+  "mark_scale": 1.7,
+  "gap": 0.6
+ },
+ "palette": {
+  "ink": "#121212",
+  "paper": "#efefed",
+  "neutral": "#636360",
+  "tint": "#e4e4e0",
+  "accent": "#22735c"
+ }
+}

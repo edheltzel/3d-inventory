@@ -1,0 +1,77 @@
+{
+ "name": "Layerhouse",
+ "title": "Toolpath under a roof",
+ "idea": "One extruder line turning back on itself under a roof: layers being laid down inside the house.",
+ "grid": 48,
+ "mark": [
+  {
+   "shape": "polygon",
+   "points": [
+    [
+     4,
+     16
+    ],
+    [
+     24,
+     4
+    ],
+    [
+     44,
+     16
+    ],
+    [
+     44,
+     22
+    ],
+    [
+     24,
+     10
+    ],
+    [
+     4,
+     22
+    ]
+   ]
+  },
+  {
+   "shape": "rect",
+   "x": 4,
+   "y": 25,
+   "w": 30,
+   "h": 6
+  },
+  {
+   "shape": "rect",
+   "x": 4,
+   "y": 38,
+   "w": 30,
+   "h": 6
+  },
+  {
+   "shape": "arc",
+   "cx": 34,
+   "cy": 34.5,
+   "r": 9.5,
+   "width": 6,
+   "start": -90,
+   "end": 90
+  }
+ ],
+ "wordmark": {
+  "text": "Layerhouse",
+  "font": "Inter Tight",
+  "weight": 600,
+  "tracking": -20
+ },
+ "lockup": {
+  "mark_scale": 1.6,
+  "gap": 0.6
+ },
+ "palette": {
+  "ink": "#121212",
+  "paper": "#efefed",
+  "neutral": "#636360",
+  "tint": "#e4e4e0",
+  "accent": "#7fd8ad"
+ }
+}
